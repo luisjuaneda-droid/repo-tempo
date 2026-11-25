@@ -1,0 +1,180 @@
+// Acceso con usuario (nombre.apellido) y contraseña, sin servicios de pago ni envío de correos:
+// - Nadie se da de alta solo: un Admin crea a la persona y le genera un enlace de un solo uso que
+//   caduca para que ponga su contraseña; se lo pasa por Teams o en persona. Igual para cambiarla.
+// - Las contraseñas se guardan cifradas con scrypt (node:crypto), con sal propia.
+// - Tras 5 intentos fallidos seguidos, el usuario queda bloqueado 15 minutos.
+// - «¿Has olvidado tu contraseña?» deja un aviso a los Admins.
+// - El modo demo (elegir la persona sin contraseña) solo existe si se arranca con TEMPO_DEMO=1.
+
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { all, auditar, get, run, tx } from '../db.ts';
+
+export const LONGITUD_MINIMA = 10;
+const HORAS_ENLACE = 72;
+const MAX_FALLOS = 5;
+const BLOQUEO_MS = 15 * 60 * 1000;
+
+const b64 = (b: Buffer) => b.toString('base64url');
+
+export function cifrarClave(clave: string): string {
+  const sal = randomBytes(16);
+  return `scrypt$${b64(sal)}$${b64(scryptSync(clave, sal, 64))}`;
+}
+
+function claveCorrecta(clave: string, guardada: string): boolean {
+  const [alg, sal, hash] = guardada.split('$');
+  if (alg !== 'scrypt' || !sal || !hash) return false;
+  const esperado = Buffer.from(hash, 'base64url');
+  const dado = scryptSync(clave, Buffer.from(sal, 'base64url'), esperado.length);
+  return timingSafeEqual(dado, esperado);
+}
+
+// Para que un usuario que no existe tarde lo mismo que uno que sí.
+const CLAVE_FALSA = cifrarClave(randomBytes(12).toString('hex'));
+
+// Validación de una contraseña nueva. Devuelve el motivo si no vale.
+export function problemaClave(clave: string, repetida: string, usuario: string): string | null {
+  if (clave !== repetida) return 'Las dos contraseñas no coinciden';
+  if (clave.length < LONGITUD_MINIMA) return `La contraseña debe tener al menos ${LONGITUD_MINIMA} caracteres`;
+  const c = clave.toLowerCase();
+  if (c.includes(usuario.toLowerCase()) || usuario.split(/[._-]/).some((parte) => parte.length >= 3 && c.includes(parte))) return 'La contraseña no puede contener tu usuario ni tu nombre';
+  return null;
+}
+
+// Usuario propuesto a partir del nombre: la primera palabra y la siguiente que no sea una partícula
+// («Ana de la Fuente» → ana.fuente). Es solo una propuesta: el Admin la puede cambiar.
+const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'y']);
+export function usuarioPropuesto(nombre: string): string {
+  const partes = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const apellido = partes.slice(1).find((x) => !PARTICULAS.has(x));
+  return apellido ? `${partes[0]}.${apellido}` : partes[0] ?? '';
+}
+
+export const usuarioValido = (u: string) => /^[a-z0-9][a-z0-9._-]{1,39}$/.test(u);
+
+// ── Entrar ─────────────────────────────────────────────────────────────────
+
+const fallos = new Map<string, { n: number; hasta: number }>();
+
+export type ResultadoLogin = { ok: true; personaId: number } | { ok: false; motivo: string };
+
+export function comprobarLogin(usuarioDado: string, clave: string): ResultadoLogin {
+  const usuario = usuarioDado.trim().toLowerCase();
+  const generico = { ok: false as const, motivo: 'Usuario o contraseña incorrectos' };
+  if (!usuario || !clave) return generico;
+  const f = fallos.get(usuario);
+  if (f && f.n >= MAX_FALLOS && Date.now() < f.hasta) return { ok: false, motivo: 'Demasiados intentos fallidos: vuelve a probar dentro de 15 minutos' };
+  const p = get<{ id: number; clave_hash: string | null }>("SELECT id, clave_hash FROM personas WHERE usuario = ? AND (baja IS NULL OR baja >= date('now'))", usuario);
+  const correcta = claveCorrecta(clave, p?.clave_hash ?? CLAVE_FALSA) && !!p?.clave_hash;
+  if (!correcta) {
+    const n = f && Date.now() < f.hasta ? f.n + 1 : 1;
+    fallos.set(usuario, { n, hasta: Date.now() + BLOQUEO_MS });
+    return generico;
+  }
+  fallos.delete(usuario);
+  return { ok: true, personaId: p!.id };
+}
+
+// Solo para tests: olvida los intentos fallidos.
+export const olvidarFallos = () => fallos.clear();
+
+// ── Enlaces para crear o cambiar la contraseña ─────────────────────────────
+
+const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
+
+// Genera un enlace nuevo (anula los anteriores sin usar) y marca atendidas sus solicitudes.
+export function generarEnlace(personaId: number, autorId: number): { token: string; expira: string } {
+  const token = randomBytes(32).toString('base64url');
+  const expira = new Date(Date.now() + HORAS_ENLACE * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+  tx(() => {
+    run("UPDATE enlaces_clave SET usado = datetime('now') WHERE persona_id = ? AND usado IS NULL", personaId);
+    const id = run('INSERT INTO enlaces_clave (persona_id, token_hash, expira, autor_id) VALUES (?, ?, ?, ?)', personaId, hashToken(token), expira, autorId);
+    run("UPDATE solicitudes_clave SET atendida = datetime('now') WHERE persona_id = ? AND atendida IS NULL", personaId);
+    auditar({ autorId, entidad: 'acceso', entidadId: id, accion: 'enlace de contraseña', despues: { persona_id: personaId, expira } });
+  });
+  return { token, expira };
+}
+
+export function enlaceValido(token: string): { id: number; persona_id: number; nombre: string; usuario: string } | undefined {
+  return get(
+    `SELECT e.id, e.persona_id, p.nombre, p.usuario FROM enlaces_clave e JOIN personas p ON p.id = e.persona_id
+     WHERE e.token_hash = ? AND e.usado IS NULL AND e.expira > datetime('now') AND (p.baja IS NULL OR p.baja >= date('now'))`,
+    hashToken(token),
+  );
+}
+
+// Guarda la contraseña nueva con un enlace válido; cierra las sesiones abiertas de esa persona.
+export function usarEnlace(token: string, clave: string, repetida: string): { ok: true; usuario: string } | { ok: false; motivo: string } {
+  const e = enlaceValido(token);
+  if (!e) return { ok: false, motivo: 'El enlace no es válido, ya se ha usado o ha caducado. Pide otro a un Admin.' };
+  const problema = problemaClave(clave, repetida, e.usuario);
+  if (problema) return { ok: false, motivo: problema };
+  tx(() => {
+    run('UPDATE personas SET clave_hash = ? WHERE id = ?', cifrarClave(clave), e.persona_id);
+    run("UPDATE enlaces_clave SET usado = datetime('now') WHERE id = ?", e.id);
+    run('DELETE FROM sesiones WHERE persona_id = ?', e.persona_id);
+    auditar({ autorId: e.persona_id, entidad: 'acceso', entidadId: e.persona_id, accion: 'contraseña guardada', motivo: 'Con enlace de un solo uso' });
+  });
+  fallos.delete(e.usuario);
+  return { ok: true, usuario: e.usuario };
+}
+
+// Cambio de la propia contraseña, sabiendo la actual.
+export function cambiarClave(personaId: number, actual: string, nueva: string, repetida: string): string | null {
+  const p = get<{ usuario: string; clave_hash: string | null }>('SELECT usuario, clave_hash FROM personas WHERE id = ?', personaId);
+  if (!p) return 'Persona no encontrada';
+  if (p.clave_hash && !claveCorrecta(actual, p.clave_hash)) return 'La contraseña actual no es correcta';
+  const problema = problemaClave(nueva, repetida, p.usuario);
+  if (problema) return problema;
+  tx(() => {
+    run('UPDATE personas SET clave_hash = ? WHERE id = ?', cifrarClave(nueva), personaId);
+    auditar({ autorId: personaId, entidad: 'acceso', entidadId: personaId, accion: 'contraseña cambiada' });
+  });
+  return null;
+}
+
+// ── «¿Has olvidado tu contraseña?» ─────────────────────────────────────────
+
+// Si el usuario existe, deja una solicitud para los Admins (una pendiente por persona). La respuesta
+// a quien la pide es siempre la misma, exista o no el usuario.
+export function solicitarClave(usuarioDado: string): void {
+  const p = get<{ id: number }>("SELECT id FROM personas WHERE usuario = ? AND (baja IS NULL OR baja >= date('now'))", usuarioDado.trim().toLowerCase());
+  if (!p || get('SELECT 1 FROM solicitudes_clave WHERE persona_id = ? AND atendida IS NULL', p.id)) return;
+  tx(() => {
+    const id = run('INSERT INTO solicitudes_clave (persona_id) VALUES (?)', p.id);
+    auditar({ autorId: null, entidad: 'acceso', entidadId: id, accion: 'solicitud de contraseña', despues: { persona_id: p.id } });
+  });
+}
+
+export function solicitudesPendientes(): { persona_id: number; nombre: string; creado: string }[] {
+  return all(
+    `SELECT s.persona_id, p.nombre, s.creado FROM solicitudes_clave s JOIN personas p ON p.id = s.persona_id
+     WHERE s.atendida IS NULL ORDER BY s.creado`,
+  );
+}
+
+// ── Estado y modo demo ─────────────────────────────────────────────────────
+
+export type EstadoAcceso = 'activo' | 'enlace' | 'sin_clave';
+
+export function estadosAcceso(): Map<number, EstadoAcceso> {
+  return new Map(
+    all<{ id: number; estado: EstadoAcceso }>(
+      `SELECT p.id, CASE WHEN p.clave_hash IS NOT NULL THEN 'activo'
+         WHEN EXISTS (SELECT 1 FROM enlaces_clave e WHERE e.persona_id = p.id AND e.usado IS NULL AND e.expira > datetime('now')) THEN 'enlace'
+         ELSE 'sin_clave' END AS estado FROM personas p`,
+    ).map((r) => [r.id, r.estado]),
+  );
+}
+
+export const TEXTO_ACCESO: Record<EstadoAcceso, string> = { activo: 'Con contraseña', enlace: 'Enlace enviado', sin_clave: 'Sin contraseña' };
+
+// Entrar eligiendo la persona, sin contraseña: solo para probar con datos ficticios. Nunca se activa
+// desde la aplicación, para que no se pueda encender por error en la versión publicada.
+export const modoDemo = () => process.env.TEMPO_DEMO === '1';
