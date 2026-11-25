@@ -1,7 +1,7 @@
 // Objetivo diario y cumplimiento de cada persona, a partir de su alta, jornada,
 // oficina (calendario), ausencias e imputaciones.
 
-import { all, get } from '../db.ts';
+import { all, get, alCambiarDatos } from '../db.ts';
 import { rangoFechas, vigente, type Fecha } from '../domain/fechas.ts';
 import {
   calcularDia,
@@ -14,6 +14,8 @@ import {
 type Vig = { desde: string; hasta: string | null };
 
 const cachePlantillas = new Map<number, PlantillaJornada>();
+
+alCambiarDatos(() => invalidarCaches());
 
 export function invalidarCaches(): void {
   cachePlantillas.clear();

@@ -16,6 +16,7 @@ import { hoyMadrid } from './domain/fechas.ts';
 
 export function crearSesion(personaId: number): string {
   const token = randomBytes(24).toString('hex');
+  run("DELETE FROM sesiones WHERE creado <= datetime('now', '-30 days')"); // caducadas (como la cookie)
   run('INSERT INTO sesiones (token, persona_id) VALUES (?, ?)', token, personaId);
   return token;
 }
@@ -30,7 +31,7 @@ export function usuarioDeSesion(token: string | undefined): Usuario | null {
     get<Usuario>(
       `SELECT p.id, p.nombre, p.usuario, p.rol, p.admin
        FROM sesiones s JOIN personas p ON p.id = s.persona_id
-       WHERE s.token = ? AND (p.baja IS NULL OR p.baja >= ?)`,
+       WHERE s.token = ? AND s.creado > datetime('now', '-30 days') AND (p.baja IS NULL OR p.baja >= ?)`,
       token,
       hoyMadrid(),
     ) ?? null

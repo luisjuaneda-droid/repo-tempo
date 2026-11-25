@@ -7,11 +7,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node src/server.ts",
-    "dev": "TEMPO_DEMO=1 node --watch src/server.ts",
-    "seed": "TEMPO_DEMO=1 node src/seed.ts",
-    "crear-admin": "node src/crear-admin.ts",
-    "test": "TEMPO_DEMO=1 node --test test/*.test.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "dev": "node --env-file=demo.env --watch src/server.ts",
+    "seed": "node --env-file=demo.env src/seed.ts",
+    "crear-admin": "node --env-file-if-exists=.env src/crear-admin.ts",
+    "comprobar-db": "node --env-file-if-exists=.env src/comprobar-db.ts",
+    "subir-db": "node --env-file-if-exists=.env src/subir-db.ts",
+    "build": "node scripts/vercel-build.ts",
+    "test": "node --env-file=demo.env --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

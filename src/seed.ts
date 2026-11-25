@@ -2,7 +2,7 @@
 // vuelve a llenar; en modo demo (TEMPO_DEMO=1) el servidor también la llena al arrancar si está vacía.
 
 import { fileURLToPath } from 'node:url';
-import { db, all, get, run, tx } from './db.ts';
+import { db, all, enUnidad, get, run, tx } from './db.ts';
 import { calcularDia, type PlantillaJornada, type CalendarioAnual } from './domain/jornada.ts';
 import { diaSemana, hoyMadrid, rangoFechas, sumarDias, type Fecha } from './domain/fechas.ts';
 import { horasAMh, mdDesdeMh } from './domain/horas.ts';
@@ -613,7 +613,7 @@ export function estaVacia(): boolean {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const t = Date.now();
-  sembrar();
+  await enUnidad(() => sembrar());
   const n = (t: string) => get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t}`)!.n;
   console.log(
     `Datos de demostración cargados en ${Date.now() - t} ms: ${n('personas')} personas, ${n('proyectos')} proyectos, ${n('imputaciones')} imputaciones.`,

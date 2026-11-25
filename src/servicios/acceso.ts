@@ -7,7 +7,7 @@
 // - El modo demo (elegir la persona sin contraseña) solo existe si se arranca con TEMPO_DEMO=1.
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { all, auditar, get, run, tx } from '../db.ts';
+import { all, auditar, enUnidad, get, run, tx } from '../db.ts';
 
 export const LONGITUD_MINIMA = 10;
 const HORAS_ENLACE = 72;
@@ -60,29 +60,31 @@ export const usuarioValido = (u: string) => /^[a-z0-9][a-z0-9._-]{1,39}$/.test(u
 
 // ── Entrar ─────────────────────────────────────────────────────────────────
 
-const fallos = new Map<string, { n: number; hasta: number }>();
+const fallosDe = (usuario: string) => get<{ n: number; hasta: number }>('SELECT n, hasta FROM intentos_entrada WHERE usuario = ?', usuario);
+const olvidarFallo = (usuario: string) => run('DELETE FROM intentos_entrada WHERE usuario = ?', usuario);
 
 export type ResultadoLogin = { ok: true; personaId: number } | { ok: false; motivo: string };
 
 export function comprobarLogin(usuarioDado: string, clave: string): ResultadoLogin {
   const usuario = usuarioDado.trim().toLowerCase();
   const generico = { ok: false as const, motivo: 'Usuario o contraseña incorrectos' };
-  if (!usuario || !clave) return generico;
-  const f = fallos.get(usuario);
+  if (!usuario || !clave || usuario.length > 60) return generico;
+  const f = fallosDe(usuario);
   if (f && f.n >= MAX_FALLOS && Date.now() < f.hasta) return { ok: false, motivo: 'Demasiados intentos fallidos: vuelve a probar dentro de 15 minutos' };
   const p = get<{ id: number; clave_hash: string | null }>("SELECT id, clave_hash FROM personas WHERE usuario = ? AND (baja IS NULL OR baja >= date('now'))", usuario);
   const correcta = claveCorrecta(clave, p?.clave_hash ?? CLAVE_FALSA) && !!p?.clave_hash;
   if (!correcta) {
     const n = f && Date.now() < f.hasta ? f.n + 1 : 1;
-    fallos.set(usuario, { n, hasta: Date.now() + BLOQUEO_MS });
+    run('DELETE FROM intentos_entrada WHERE hasta < ?', Date.now());
+    run('INSERT INTO intentos_entrada (usuario, n, hasta) VALUES (?, ?, ?) ON CONFLICT(usuario) DO UPDATE SET n = excluded.n, hasta = excluded.hasta', usuario, n, Date.now() + BLOQUEO_MS);
     return generico;
   }
-  fallos.delete(usuario);
+  if (f) olvidarFallo(usuario);
   return { ok: true, personaId: p!.id };
 }
 
 // Solo para tests: olvida los intentos fallidos.
-export const olvidarFallos = () => fallos.clear();
+export const olvidarFallos = () => enUnidad(() => run('DELETE FROM intentos_entrada'));
 
 // ── Enlaces para crear o cambiar la contraseña ─────────────────────────────
 
@@ -121,12 +123,13 @@ export function usarEnlace(token: string, clave: string, repetida: string): { ok
     run('DELETE FROM sesiones WHERE persona_id = ?', e.persona_id);
     auditar({ autorId: e.persona_id, entidad: 'acceso', entidadId: e.persona_id, accion: 'contraseña guardada', motivo: 'Con enlace de un solo uso' });
   });
-  fallos.delete(e.usuario);
+  olvidarFallo(e.usuario);
   return { ok: true, usuario: e.usuario };
 }
 
 // Cambio de la propia contraseña, sabiendo la actual.
-export function cambiarClave(personaId: number, actual: string, nueva: string, repetida: string): string | null {
+// Cierra las demás sesiones de la persona (deja la de quien la cambia).
+export function cambiarClave(personaId: number, actual: string, nueva: string, repetida: string, sesionActual = ''): string | null {
   const p = get<{ usuario: string; clave_hash: string | null }>('SELECT usuario, clave_hash FROM personas WHERE id = ?', personaId);
   if (!p) return 'Persona no encontrada';
   if (p.clave_hash && !claveCorrecta(actual, p.clave_hash)) return 'La contraseña actual no es correcta';
@@ -134,6 +137,7 @@ export function cambiarClave(personaId: number, actual: string, nueva: string, r
   if (problema) return problema;
   tx(() => {
     run('UPDATE personas SET clave_hash = ? WHERE id = ?', cifrarClave(nueva), personaId);
+    run('DELETE FROM sesiones WHERE persona_id = ? AND token <> ?', personaId, sesionActual);
     auditar({ autorId: personaId, entidad: 'acceso', entidadId: personaId, accion: 'contraseña cambiada' });
   });
   return null;

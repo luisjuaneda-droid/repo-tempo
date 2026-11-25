@@ -4,7 +4,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { db, all, auditar, config, get, run, tx } from '../db.ts';
+import { db, all, auditar, config, get, modoReplica, run, tx } from '../db.ts';
 import { get as ruta, post, htmlResp, redirigir, conAviso, descarga, peticionInvalida, noEncontrado, prohibido, type Ctx, type Usuario } from '../http.ts';
 import { exigir, puede, NOMBRE_ROL } from '../auth.ts';
 import { html, opciones, chip, fecha, numInput, parseNumero, raw, type Raw } from '../html.ts';
@@ -706,7 +706,7 @@ ruta('/config/general', (ctx) => {
       ${PARAMETROS.map(([k, t, ayuda]) => html`<div><label>${t}</label><input type="text" name="${k}" value="${(config(k) ?? (k === 'tolerancia_desvio_md' ? '0' : '')).replace('.', ',')}" inputmode="decimal">${ayuda ? html`<div class="ayuda">${ayuda}</div>` : ''}</div>`)}
     </div><button class="boton">Guardar</button></form>
     <div class="rejilla">
-      <div class="tarjeta"><h3>Copia de seguridad</h3><p>Descarga una copia completa de la base de datos (fichero SQLite). Para restaurarla, sustituye <code>data/tempo.db</code> con la aplicación parada.</p>
+      <div class="tarjeta"><h3>Copia de seguridad</h3><p>Descarga una copia completa de la base de datos (fichero SQLite), con los nombres y las horas de todos: guárdala en un sitio seguro. ${modoReplica() ? html`Para restaurarla, quien administra la instalación usa <code>npm run subir-db</code> (ver <code>docs/publicar.md</code>).` : html`Para restaurarla, sustituye <code>data/tempo.db</code> con la aplicación parada.`}</p>
         <a class="boton sec" href="/config/copia">Descargar copia</a></div>
       ${modoDemo()
         ? html`<div class="tarjeta"><h3>Datos de demostración</h3><p>Borra todo y vuelve a cargar los datos ficticios iniciales. Solo existe en el modo demo.</p>

@@ -19,7 +19,7 @@ const { iniciar } = await import('../src/server.ts');
 const { all, get } = await import('../src/db.ts');
 const { COLUMNAS_EXPORTACION } = await import('../src/servicios/exportacion.ts');
 
-const servidor = iniciar(0);
+const servidor = await iniciar(0);
 await new Promise((r) => servidor.on('listening', r));
 const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
 after(() => {

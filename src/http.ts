@@ -5,6 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import type { Raw } from './html.ts';
+import { enUnidad, ErrorBaseDatos } from './db.ts';
 
 export type Usuario = {
   id: number;
@@ -141,14 +142,21 @@ const TIPOS: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-export function crearServidor(opts: {
+export type OpcionesApp = {
   dirPublico: string;
   usuarioDeSesion: (token: string | undefined) => Usuario | null;
   paginaError: (ctx: Ctx, status: number, mensaje: string) => Respuesta;
   acceso?: { usuario: string; clave: string }; // usuario y contraseña de entrada (HTTP Basic) al abrirla en la red
-}) {
+};
+
+export function crearServidor(opts: OpcionesApp) {
+  return createServer(crearManejador(opts));
+}
+
+// El manejador de peticiones, sin servidor: lo usan crearServidor (en local) y Vercel.
+export function crearManejador(opts: OpcionesApp) {
   const esperado = opts.acceso ? Buffer.from(`Basic ${Buffer.from(`${opts.acceso.usuario}:${opts.acceso.clave}`).toString('base64')}`) : null;
-  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  return async (req: IncomingMessage, res: ServerResponse) => {
     if (esperado) {
       const dado = Buffer.from(req.headers.authorization ?? '');
       if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) {
@@ -169,44 +177,65 @@ export function crearServidor(opts: {
       user: null,
     };
     let resp: Respuesta;
-    try {
-      if (req.method === 'GET' && url.pathname.startsWith('/static/')) {
-        const ruta = normalize(join(opts.dirPublico, url.pathname.slice('/static/'.length)));
-        if (!ruta.startsWith(opts.dirPublico)) throw noEncontrado();
-        const contenido = await readFile(ruta).catch(() => null);
-        if (!contenido) throw noEncontrado();
-        resp = {
-          status: 200,
-          headers: { 'content-type': TIPOS[extname(ruta)] ?? 'application/octet-stream', 'cache-control': 'no-cache' },
-          body: contenido,
-        };
-      } else {
-        ctx.user = opts.usuarioDeSesion(ctx.cookies.sesion);
-        const ruta = rutas.find((r) => r.metodo === req.method && r.patron.test(url.pathname));
-        if (!ruta) throw noEncontrado('Página no encontrada');
-        const m = ruta.patron.exec(url.pathname)!;
-        ruta.claves.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));
-        if (!ruta.publica && !ctx.user) {
-          resp = redirigir('/login?volver=' + encodeURIComponent(url.pathname + url.search));
-        } else {
-          if (req.method === 'POST') {
-            const tipo = req.headers['content-type'] ?? '';
-            const cuerpo = await leerCuerpo(req);
-            const b = /boundary=(.+)$/.exec(tipo)?.[1];
-            if (tipo.startsWith('multipart/form-data') && b) parseMultipart(cuerpo, b, ctx);
-            else ctx.form = new URLSearchParams(cuerpo.toString('utf8'));
-          }
-          resp = await ruta.handler(ctx);
+    if (req.method === 'GET' && url.pathname.startsWith('/static/')) {
+      resp = await estatico(opts.dirPublico, url.pathname).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
+    } else {
+      // El cuerpo se lee antes de la unidad: así la unidad se puede repetir si hay un conflicto.
+      if (req.method === 'POST') {
+        try {
+          const tipo = req.headers['content-type'] ?? '';
+          const cuerpo = await leerCuerpo(req);
+          const b = /boundary=(.+)$/.exec(tipo)?.[1];
+          if (tipo.startsWith('multipart/form-data') && b) parseMultipart(cuerpo, b, ctx);
+          else ctx.form = new URLSearchParams(cuerpo.toString('utf8'));
+        } catch (e) {
+          res.writeHead(e instanceof HttpError ? e.status : 400, { ...SEGURIDAD, 'content-type': 'text/plain; charset=utf-8' });
+          res.end(e instanceof Error ? e.message : 'Petición no válida');
+          return;
         }
       }
-    } catch (e) {
-      const status = e instanceof HttpError ? e.status : 500;
-      if (status === 500) console.error(e);
-      resp = opts.paginaError(ctx, status, e instanceof Error ? e.message : String(e));
+      try {
+        resp = await enUnidad(() => atender(ctx, opts));
+      } catch (e) {
+        // Sin base de datos no se puede pintar la página de error normal.
+        console.error(e);
+        const texto = e instanceof ErrorBaseDatos ? e.message : 'Error interno';
+        resp = { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' }, body: `${texto}\n\nVuelve a intentarlo en unos segundos.` };
+      }
     }
     res.writeHead(resp.status, { ...SEGURIDAD, ...resp.headers });
     res.end(resp.body);
-  });
+  };
+}
+
+async function estatico(dirPublico: string, pathname: string): Promise<Respuesta> {
+  const ruta = normalize(join(dirPublico, pathname.slice('/static/'.length)));
+  if (!ruta.startsWith(dirPublico)) throw noEncontrado();
+  const contenido = await readFile(ruta);
+  return {
+    status: 200,
+    headers: { 'content-type': TIPOS[extname(ruta)] ?? 'application/octet-stream', 'cache-control': 'no-cache' },
+    body: contenido,
+  };
+}
+
+// Una petición dentro de su unidad de base de datos (ver db.ts).
+async function atender(ctx: Ctx, opts: OpcionesApp): Promise<Respuesta> {
+  const { req, url } = ctx;
+  try {
+    ctx.user = opts.usuarioDeSesion(ctx.cookies.sesion);
+    const ruta = rutas.find((r) => r.metodo === req.method && r.patron.test(url.pathname));
+    if (!ruta) throw noEncontrado('Página no encontrada');
+    const m = ruta.patron.exec(url.pathname)!;
+    ruta.claves.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));
+    if (!ruta.publica && !ctx.user) return redirigir('/login?volver=' + encodeURIComponent(url.pathname + url.search));
+    return await ruta.handler(ctx);
+  } catch (e) {
+    if (e instanceof ErrorBaseDatos) throw e;
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    return opts.paginaError(ctx, status, e instanceof Error ? e.message : String(e));
+  }
 }
 
 // Cabeceras de seguridad de todas las respuestas: solo se cargan recursos de la propia aplicación,
@@ -218,4 +247,5 @@ const SEGURIDAD: Record<string, string> = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'x-robots-tag': 'noindex, nofollow', // que no aparezca en buscadores
 };

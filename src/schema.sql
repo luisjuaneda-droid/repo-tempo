@@ -281,7 +281,15 @@ CREATE INDEX IF NOT EXISTS auditoria_proyecto ON auditoria (proyecto_id);
 CREATE TABLE IF NOT EXISTS sesiones (
   token TEXT PRIMARY KEY,
   persona_id INTEGER NOT NULL REFERENCES personas(id),
-  creado TEXT NOT NULL DEFAULT (datetime('now'))
+  creado TEXT NOT NULL DEFAULT (datetime('now')) -- caduca a los 30 días (auth.ts)
+);
+
+-- Intentos fallidos de entrar, por usuario escrito: tras 5 seguidos se bloquea 15 minutos. En la base
+-- (y no en memoria) para que valga en todas las instancias de la versión publicada.
+CREATE TABLE IF NOT EXISTS intentos_entrada (
+  usuario TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  hasta INTEGER NOT NULL -- milisegundos desde 1970: hasta cuándo cuentan
 );
 
 -- ── Squads ───────────────────────────────────────────────────────────────────

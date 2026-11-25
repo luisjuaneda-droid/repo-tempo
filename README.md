@@ -6,18 +6,19 @@ persona ni emails**. La parte económica vive fuera y se nutre solo de la [expor
 
 ## Arrancar
 
-Node 24, sin dependencias de ejecución (`node:http`, `node:sqlite` y TypeScript sin compilar).
+Node 24, sin dependencias de ejecución (`node:http`, `node:sqlite` y TypeScript sin compilar). Los
+comandos funcionan igual en macOS y en Windows.
 
 ```sh
 npm install          # solo herramientas de desarrollo (TypeScript)
 npm run dev          # modo demo, con datos ficticios: http://localhost:3000
-npm test             # dominio, permisos de extremo a extremo y vigilancia de datos sensibles
+npm test             # dominio, permisos de extremo a extremo (en local y en modo réplica) y vigilancia de datos sensibles
 npx tsc --noEmit
 ```
 
 En modo demo se entra eligiendo la persona, sin contraseña. Ese modo **solo existe** si se arranca con
-`TEMPO_DEMO=1` (lo hacen `npm run dev`, `npm run seed` y `npm test`): no se puede activar desde la
-aplicación.
+`TEMPO_DEMO=1` (lo hacen `npm run dev`, `npm run seed` y `npm test`, con `demo.env`): no se puede
+activar desde la aplicación, y la versión publicada no arranca si lo tiene.
 
 ### Con datos reales
 
@@ -29,6 +30,7 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 | Variable | Para qué |
 |---|---|
 | `TEMPO_DB` | ruta de la base de datos (por defecto `data/tempo.db`, fuera de git) |
+| `TEMPO_DB_URL`, `TEMPO_DB_TOKEN` | base de datos remota (Turso): modo réplica, el de la versión publicada |
 | `PORT` | puerto (3000) |
 | `TEMPO_HOST` | `0.0.0.0` para abrirla en la red; entonces exige `TEMPO_USUARIO` y `TEMPO_CLAVE` (o `TEMPO_SIN_CLAVE=1`) |
 | `TEMPO_URL` | dirección pública, para que los enlaces de contraseña no dependan de la cabecera `Host` |
@@ -55,15 +57,27 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 
 ## Estructura
 
-- `src/server.ts` arranque; `src/http.ts` enrutador y cabeceras de seguridad; `src/auth.ts` permisos.
+- `src/server.ts` arranque en local; `src/vercel.ts` en Vercel; `src/app.ts` las pantallas;
+  `src/http.ts` enrutador y cabeceras de seguridad; `src/auth.ts` permisos.
+- `src/db.ts` base de datos (local o réplica); `src/libsql.ts` cliente de Turso por HTTP, sin dependencias.
 - `src/paginas/` pantallas; `src/servicios/` lógica con base de datos; `src/domain/` cálculos puros.
 - `src/schema.sql` esquema; `src/seed.ts` datos de demostración (todos inventados).
 - `src/servicios/exportacion.ts` y `src/xlsx.ts`: la exportación a Excel (ver `docs/exportacion.md`).
 - `test/sin-datos-sensibles.test.ts`: falla si entra en Tempo algo económico, una empresa, un email o
   la marca de alguien.
 
-## Pendiente
+## Publicar
 
-- Publicarla en Vercel: Vercel no tiene disco, así que hace falta una base de datos en la nube (en la
-  UE) en lugar del fichero SQLite, y adaptar las consultas.
-- La parte económica local que lee la exportación.
+En Vercel, con la base de datos en Turso: paso a paso en [docs/publicar.md](docs/publicar.md).
+
+| Comando | Para qué |
+|---|---|
+| `npm run comprobar-db` | comprueba la base publicada (lee `.env`; ver `.env.ejemplo`) |
+| `npm run crear-admin -- "Nombre Apellido"` | primer Admin, o un enlace nuevo si nadie puede entrar |
+| `npm run subir-db -- fichero.db --confirmar` | sube una base local (datos reales o una copia de seguridad) |
+| `npm run build` | construye la versión para Vercel en `.vercel/output` (lo hace Vercel) |
+
+**Modo réplica** (`src/db.ts`): con `TEMPO_DB_URL`, la base de verdad es la remota y cada instancia
+trabaja con una copia en memoria. Cada petición comprueba antes que la copia está al día (una consulta
+pequeña) y, si ha escrito algo, manda los cambios al final en una sola transacción, que solo se aplica
+si nadie ha escrito entretanto (si no, recarga y repite la petición). Todas las lecturas son locales.

@@ -57,6 +57,8 @@ const SECCIONES: Seccion[] = [
         <li><strong>El alta</strong>: nadie se da de alta solo. Un Admin te da de alta y te pasa por Teams un enlace para crear tu contraseña, de al menos ${LONGITUD_MINIMA} caracteres y que no contenga tu usuario ni tu nombre. El enlace sirve una sola vez y caduca en 72 horas.</li>
         <li><strong>¿Has olvidado tu contraseña?</strong>: pulsa ese enlace en la pantalla de entrada y escribe tu usuario. A los Admins les llega un aviso y te pasan un enlace nuevo. La aplicación no envía correos.</li>
         <li><strong>Cambiarla</strong>: en «Contraseña», arriba a la derecha, con tu contraseña actual. «Salir» cierra tu sesión.</li>
+        <li><strong>Tu sesión</strong> dura 30 días en ese navegador; después vuelve a pedirte la contraseña. Al cambiar tu contraseña se cierran tus sesiones en otros navegadores.</li>
+        <li>Si alguna vez ves <strong>«No se puede leer la base de datos»</strong> o «No se ha podido guardar», espera unos segundos y vuelve a intentarlo: no se ha guardado nada a medias.</li>
         ${si(v.admin, html`<li><strong>Como Admin</strong>: en Configuración › Personas, la ficha de cada persona tiene la tarjeta «Acceso» para generar su enlace (para el alta o para resetear la contraseña). Pásaselo solo a esa persona, por un canal en el que sepas que es ella: quien tenga el enlace puede poner la contraseña. Al usarlo se cierran sus sesiones abiertas. Para quitarle el acceso a alguien, pon su fecha de baja.</li>`)}
       </ul>`,
   },
@@ -261,7 +263,7 @@ const SECCIONES: Seccion[] = [
         <li><strong>Catálogos</strong>: clientes (la lista cerrada que se elige en cada proyecto; renombrar uno lo cambia en sus proyectos), perfiles, fases y actividades. La cifra junto a cada valor es cuántos registros de horas lo usan (en clientes, cuántos proyectos). Los valores no se borran, se desactivan.</li>
         <li><strong>Jornadas</strong>: horas por día de cada plantilla y periodos especiales como la intensiva. Cambiar una plantilla afecta a todas las fechas; para un cambio desde una fecha, asigna otra plantilla a la persona.</li>
         <li><strong>Calendarios</strong>: festivos por oficina y año. Un calendario sin revisar deja los días como «sin configurar».</li>
-        <li><strong>General</strong>: H por defecto, plazo de imputación, umbrales de avisos, tolerancia del desvío (en MD) y copia de seguridad.</li>
+        <li><strong>General</strong>: H por defecto, plazo de imputación, umbrales de avisos, tolerancia del desvío (en MD) y copia de seguridad (descarga toda la base de datos en un fichero, con los nombres y las horas de todos: guárdalo en un sitio seguro).</li>
         <li><strong>Exportación</strong>: ver «Exportar los datos».</li>
       </ul>`,
   },

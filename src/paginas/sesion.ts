@@ -224,7 +224,7 @@ ruta('/mi-clave', (ctx) => {
 });
 
 post('/mi-clave', (ctx) => {
-  const error = cambiarClave(ctx.user!.id, ctx.form.get('actual') ?? '', ctx.form.get('nueva') ?? '', ctx.form.get('repetida') ?? '');
+  const error = cambiarClave(ctx.user!.id, ctx.form.get('actual') ?? '', ctx.form.get('nueva') ?? '', ctx.form.get('repetida') ?? '', ctx.cookies.sesion ?? '');
   return redirigir(conAviso('/mi-clave', error ? 'error' : 'ok', error ?? 'Contraseña guardada'));
 });
 

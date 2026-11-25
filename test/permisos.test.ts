@@ -19,7 +19,7 @@ const { diasPersona } = await import('../src/servicios/cumplimiento.ts');
 const { proyectosPropios } = await import('../src/auth.ts');
 type Usuario = import('../src/http.ts').Usuario;
 
-const servidor = iniciar(0);
+const servidor = await iniciar(0);
 await new Promise((r) => servidor.on('listening', r));
 const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
 
@@ -932,13 +932,24 @@ test('acceso con usuario y contraseña: alta con enlace de un solo uso del Admin
   assert.equal(bien.headers.get('location'), '/mis-horas');
   const cookie = bien.headers.get('set-cookie')!.split(';')[0];
   assert.equal((await pedir(cookie, '/mis-horas')).status, 200);
-  // Cambiar la propia contraseña.
+  // Cambiar la propia contraseña: cierra sus sesiones en otros navegadores, no la actual.
+  const otroNavegador = (await login2(persona.usuario, 'unaclavelarga1')).headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await pedir(otroNavegador, '/mis-horas')).status, 200);
   assert.match(aviso(await pedir(cookie, '/mi-clave', { actual: 'mala-actual-1', nueva: 'otraclavelarga2', repetida: 'otraclavelarga2' })), /actual no es correcta/);
   assert.match(aviso(await pedir(cookie, '/mi-clave', { actual: 'unaclavelarga1', nueva: 'otraclavelarga2', repetida: 'otraclavelarga2' })), /Contraseña guardada/);
-  // Tras 5 intentos fallidos, el usuario queda bloqueado aunque luego la contraseña sea buena.
+  assert.equal((await pedir(cookie, '/mis-horas')).status, 200);
+  assert.match((await pedir(otroNavegador, '/mis-horas')).headers.get('location') ?? '', /^\/login/);
+  // La sesión caduca a los 30 días también en el servidor (no solo la cookie).
+  const { enUnidad, run } = await import('../src/db.ts');
+  const vieja = (await login2(persona.usuario, 'otraclavelarga2')).headers.get('set-cookie')!.split(';')[0];
+  await enUnidad(() => run("UPDATE sesiones SET creado = datetime('now', '-31 days') WHERE token = ?", decodeURIComponent(vieja.slice('sesion='.length))));
+  assert.match((await pedir(vieja, '/mis-horas')).headers.get('location') ?? '', /^\/login/);
+  // Tras 5 intentos fallidos, el usuario queda bloqueado aunque luego la contraseña sea buena (se
+  // cuenta en la base de datos, para que valga en todas las instancias de la versión publicada).
   for (let i = 0; i < 5; i++) await login2(persona.usuario, 'fallo-numero-' + i);
+  assert.equal(get<{ n: number }>('SELECT n FROM intentos_entrada WHERE usuario = ?', persona.usuario)?.n, 5);
   assert.match(aviso(await login2(persona.usuario, 'otraclavelarga2')), /Demasiados intentos/);
-  olvidarFallos();
+  await olvidarFallos();
   assert.equal((await login2(persona.usuario, 'otraclavelarga2')).headers.get('location'), '/mis-horas');
   // «¿Has olvidado tu contraseña?»: misma respuesta exista o no el usuario; aviso para los Admins.
   const pedirClave = (usuario: string) => fetch(`${base}/clave/olvidada`, { method: 'POST', body: new URLSearchParams({ usuario }), redirect: 'manual' });

@@ -6,3 +6,5 @@ __pycache__/
 .venv/
 .vscode/
 data/
+.vercel/
+!.env.ejemplo
