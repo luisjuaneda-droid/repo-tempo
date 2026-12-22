@@ -72,6 +72,34 @@ export function redirigir(location: string, headers: Record<string, string | str
   return { status: 303, headers: { location, ...headers }, body: '' };
 }
 
+// Destino de vuelta dentro de Tempo. Rechaza cualquier valor que el navegador pueda leer como otra
+// web: //fuera, /\fuera (la barra invertida cuenta como barra) o una URL absoluta.
+export function destinoInterno(v: string | null | undefined, porDefecto = '/'): string {
+  if (!v) return porDefecto;
+  const limpio = v.trim();
+  if (!limpio.startsWith('/') || limpio.startsWith('//') || limpio.includes('\\') || /[\u0000-\u001f\u007f]/.test(limpio)) return porDefecto;
+  try {
+    const base = 'https://tempo.invalid';
+    const u = new URL(limpio, base);
+    if (u.origin !== base) return porDefecto;
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return porDefecto;
+  }
+}
+
+// Lo que se enseña si falla la base: el detalle (SQL, respuesta remota) queda en el registro.
+export function mensajeBaseDatos(e: unknown): string {
+  if (!(e instanceof ErrorBaseDatos)) return 'Error interno';
+  const m = e.message;
+  if (m.startsWith('No se ha podido guardar: hay demasiados cambios')) return m;
+  if (m.startsWith('No se ha podido cargar la base de datos: cambia continuamente.')) return m;
+  if (m === 'No se ha podido preparar la base de datos.') return m;
+  if (m.startsWith('No se puede leer la base de datos')) return 'No se puede leer la base de datos';
+  if (m.startsWith('No se ha podido guardar')) return 'No se ha podido guardar';
+  return 'Error interno';
+}
+
 // Añade un aviso (?ok= o ?error=) a una URL de vuelta.
 export function conAviso(location: string, tipo: 'ok' | 'error' | 'aviso', texto: string): string {
   const u = new URL(location, 'http://x');
@@ -204,7 +232,7 @@ export function crearManejador(opts: OpcionesApp) {
       } catch (e) {
         // Sin base de datos no se puede pintar la página de error normal.
         console.error(e);
-        const texto = e instanceof ErrorBaseDatos ? e.message : 'Error interno';
+        const texto = mensajeBaseDatos(e);
         resp = { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' }, body: `${texto}\n\nVuelve a intentarlo en unos segundos.` };
       }
     }
@@ -240,7 +268,9 @@ async function atender(ctx: Ctx, opts: OpcionesApp): Promise<Respuesta> {
     if (e instanceof ErrorBaseDatos) throw e;
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);
-    return opts.paginaError(ctx, status, e instanceof Error ? e.message : String(e));
+    // Los HttpError llevan un mensaje pensado para la persona; el resto, uno genérico.
+    const mensaje = e instanceof HttpError ? e.message : 'Error interno';
+    return opts.paginaError(ctx, status, mensaje);
   }
 }
 

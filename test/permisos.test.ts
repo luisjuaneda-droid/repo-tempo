@@ -379,6 +379,7 @@ test('el menú lateral se pliega y se despliega para cada persona', async () => 
   assert.equal(await plegado(), true);
   await pedir(n, '/preferencias/menu', { volver: '//fuera.example' });
   assert.equal(await plegado(), false);
+  assert.equal((await pedir(n, '/preferencias/menu', { volver: '/\\fuera.example' })).headers.get('location'), '/');
 });
 
 test('Mi calendario: el registro de ausencias va arriba, vacaciones y ausencias por separado y sin cierre de mes', async () => {
@@ -948,6 +949,18 @@ test('acceso con usuario y contraseña: alta con enlace de un solo uso del Admin
   // cuenta en la base de datos, para que valga en todas las instancias de la versión publicada).
   for (let i = 0; i < 5; i++) await login2(persona.usuario, 'fallo-numero-' + i);
   assert.equal(get<{ n: number }>('SELECT n FROM intentos_entrada WHERE usuario = ?', persona.usuario)?.n, 5);
+  assert.match(aviso(await login2(persona.usuario, 'otraclavelarga2')), /Demasiados intentos/);
+  await olvidarFallos();
+  assert.equal((await login2(persona.usuario, 'otraclavelarga2')).headers.get('location'), '/mis-horas');
+  // El destino de vuelta no puede salir de Tempo, tampoco con una barra invertida.
+  const loginFuera = await fetch(`${base}/login`, { method: 'POST', body: new URLSearchParams({ usuario: persona.usuario, clave: 'otraclavelarga2', volver: '/\\evil.example' }), redirect: 'manual' });
+  assert.equal(loginFuera.headers.get('location'), '/');
+  const pantallaFuera = await (await fetch(`${base}/login?volver=${encodeURIComponent('/\\evil.example')}`)).text();
+  assert.match(pantallaFuera, /name="volver" value="\/"/);
+  // Tras 20 fallos desde la misma conexión, esa conexión queda bloqueada aunque el usuario sea otro.
+  await olvidarFallos();
+  for (let i = 0; i < 20; i++) await login2('nadie' + i + '.nadie', 'fallo-red-' + i);
+  assert.equal(get<{ n: number }>('SELECT n FROM intentos_entrada_ip WHERE ip = ?', '127.0.0.1')?.n, 20);
   assert.match(aviso(await login2(persona.usuario, 'otraclavelarga2')), /Demasiados intentos/);
   await olvidarFallos();
   assert.equal((await login2(persona.usuario, 'otraclavelarga2')).headers.get('location'), '/mis-horas');

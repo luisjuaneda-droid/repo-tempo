@@ -3,16 +3,20 @@
 //   caduca para que ponga su contraseña; se lo pasa por Teams o en persona. Igual para cambiarla.
 // - Las contraseñas se guardan cifradas con scrypt (node:crypto), con sal propia.
 // - Tras 5 intentos fallidos seguidos, el usuario queda bloqueado 15 minutos.
+// - Tras 20 intentos fallidos desde la misma dirección de red, esa dirección queda bloqueada 15 minutos.
 // - «¿Has olvidado tu contraseña?» deja un aviso a los Admins.
 // - El modo demo (elegir la persona sin contraseña) solo existe si se arranca con TEMPO_DEMO=1.
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { all, auditar, enUnidad, get, run, tx } from '../db.ts';
 
 export const LONGITUD_MINIMA = 10;
 const HORAS_ENLACE = 72;
 const MAX_FALLOS = 5;
+const MAX_FALLOS_IP = 20;
 const BLOQUEO_MS = 15 * 60 * 1000;
+const publicado = Boolean(process.env.CURSOR_APP_ID) || Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
 
 const b64 = (b: Buffer) => b.toString('base64url');
 
@@ -61,22 +65,58 @@ export const usuarioValido = (u: string) => /^[a-z0-9][a-z0-9._-]{1,39}$/.test(u
 // ── Entrar ─────────────────────────────────────────────────────────────────
 
 const fallosDe = (usuario: string) => get<{ n: number; hasta: number }>('SELECT n, hasta FROM intentos_entrada WHERE usuario = ?', usuario);
+const fallosIpDe = (ip: string) => get<{ n: number; hasta: number }>('SELECT n, hasta FROM intentos_entrada_ip WHERE ip = ?', ip);
 const olvidarFallo = (usuario: string) => run('DELETE FROM intentos_entrada WHERE usuario = ?', usuario);
+const bloqueado = (f: { n: number; hasta: number } | undefined, max: number) => Boolean(f && f.n >= max && Date.now() < f.hasta);
+
+const normalizarIp = (ip: string) => ip.replace(/^::ffff:/i, '').trim().slice(0, 80) || 'desconocida';
+
+// Dirección de quien entra. En la versión publicada el hosting pone la IP real al final de
+// X-Forwarded-For; en local se usa la de la conexión, para que no se pueda falsear la cabecera.
+export function ipDePeticion(req: IncomingMessage): string {
+  if (publicado) {
+    const xf = req.headers['x-forwarded-for'];
+    const lista = (Array.isArray(xf) ? xf.join(',') : (xf ?? ''))
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (lista.length) return normalizarIp(lista[lista.length - 1]!);
+    const real = req.headers['x-real-ip'];
+    if (typeof real === 'string' && real.trim()) return normalizarIp(real);
+  }
+  return normalizarIp(req.socket.remoteAddress ?? 'desconocida');
+}
+
+function anotarFalloIp(ip: string, fi: { n: number; hasta: number } | undefined): void {
+  const ahora = Date.now();
+  const ni = fi && ahora < fi.hasta ? fi.n + 1 : 1;
+  run('DELETE FROM intentos_entrada_ip WHERE hasta < ?', ahora);
+  run('INSERT INTO intentos_entrada_ip (ip, n, hasta) VALUES (?, ?, ?) ON CONFLICT(ip) DO UPDATE SET n = excluded.n, hasta = excluded.hasta', ip, ni, ahora + BLOQUEO_MS);
+}
 
 export type ResultadoLogin = { ok: true; personaId: number } | { ok: false; motivo: string };
 
-export function comprobarLogin(usuarioDado: string, clave: string): ResultadoLogin {
+export function comprobarLogin(usuarioDado: string, clave: string, ipDada = ''): ResultadoLogin {
   const usuario = usuarioDado.trim().toLowerCase();
+  const ip = normalizarIp(ipDada);
   const generico = { ok: false as const, motivo: 'Usuario o contraseña incorrectos' };
+  const demasiados = { ok: false as const, motivo: 'Demasiados intentos fallidos: vuelve a probar dentro de 15 minutos' };
   if (!usuario || !clave || usuario.length > 60) return generico;
   const f = fallosDe(usuario);
-  if (f && f.n >= MAX_FALLOS && Date.now() < f.hasta) return { ok: false, motivo: 'Demasiados intentos fallidos: vuelve a probar dentro de 15 minutos' };
+  const fi = fallosIpDe(ip);
+  if (bloqueado(fi, MAX_FALLOS_IP)) return demasiados;
+  if (bloqueado(f, MAX_FALLOS)) {
+    anotarFalloIp(ip, fi);
+    return demasiados;
+  }
   const p = get<{ id: number; clave_hash: string | null }>("SELECT id, clave_hash FROM personas WHERE usuario = ? AND (baja IS NULL OR baja >= date('now'))", usuario);
   const correcta = claveCorrecta(clave, p?.clave_hash ?? CLAVE_FALSA) && !!p?.clave_hash;
   if (!correcta) {
-    const n = f && Date.now() < f.hasta ? f.n + 1 : 1;
-    run('DELETE FROM intentos_entrada WHERE hasta < ?', Date.now());
-    run('INSERT INTO intentos_entrada (usuario, n, hasta) VALUES (?, ?, ?) ON CONFLICT(usuario) DO UPDATE SET n = excluded.n, hasta = excluded.hasta', usuario, n, Date.now() + BLOQUEO_MS);
+    const ahora = Date.now();
+    const n = f && ahora < f.hasta ? f.n + 1 : 1;
+    run('DELETE FROM intentos_entrada WHERE hasta < ?', ahora);
+    run('INSERT INTO intentos_entrada (usuario, n, hasta) VALUES (?, ?, ?) ON CONFLICT(usuario) DO UPDATE SET n = excluded.n, hasta = excluded.hasta', usuario, n, ahora + BLOQUEO_MS);
+    anotarFalloIp(ip, fi);
     return generico;
   }
   if (f) olvidarFallo(usuario);
@@ -84,7 +124,11 @@ export function comprobarLogin(usuarioDado: string, clave: string): ResultadoLog
 }
 
 // Solo para tests: olvida los intentos fallidos.
-export const olvidarFallos = () => enUnidad(() => run('DELETE FROM intentos_entrada'));
+export const olvidarFallos = () =>
+  enUnidad(() => {
+    run('DELETE FROM intentos_entrada');
+    run('DELETE FROM intentos_entrada_ip');
+  });
 
 // ── Enlaces para crear o cambiar la contraseña ─────────────────────────────
 

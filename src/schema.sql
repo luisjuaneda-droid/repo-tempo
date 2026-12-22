@@ -292,6 +292,13 @@ CREATE TABLE IF NOT EXISTS intentos_entrada (
   hasta INTEGER NOT NULL -- milisegundos desde 1970: hasta cuándo cuentan
 );
 
+-- Intentos fallidos de entrar, por dirección de red: tras 20 en 15 minutos se bloquea esa dirección.
+CREATE TABLE IF NOT EXISTS intentos_entrada_ip (
+  ip TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  hasta INTEGER NOT NULL -- milisegundos desde 1970: hasta cuándo cuentan
+);
+
 -- ── Squads ───────────────────────────────────────────────────────────────────
 
 -- Los Leads de un squad cross (es_cross = 1) tienen visibilidad sobre todos los squads y proyectos.

@@ -39,7 +39,8 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 ## Acceso
 
 - Cada persona entra con su **usuario** (`nombre.apellido`) y su contraseña (mínimo 10 caracteres,
-  sin el usuario ni el nombre; cifrada con scrypt; bloqueo de 15 minutos tras 5 fallos).
+  sin el usuario ni el nombre; cifrada con scrypt; bloqueo de 15 minutos tras 5 fallos del usuario
+  o tras 20 fallos desde la misma conexión).
 - **Nadie se da de alta solo**: un Admin crea a la persona y le genera un enlace de un solo uso que
   caduca en 72 horas, y se lo pasa por Teams. Igual para resetear una contraseña. La aplicación no
   envía correos.

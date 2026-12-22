@@ -3,15 +3,15 @@
 // un enlace de un solo uso para crearla de nuevo (no se envían correos desde la aplicación).
 
 import { all, get } from '../db.ts';
-import { get as ruta, post, htmlResp, redirigir, conAviso, noEncontrado, type Ctx } from '../http.ts';
+import { get as ruta, post, htmlResp, redirigir, conAviso, destinoInterno, noEncontrado, type Ctx } from '../http.ts';
 import { crearSesion, cerrarSesion, NOMBRE_ROL } from '../auth.ts';
 import { html, opciones, raw, type Raw } from '../html.ts';
 import { pagina } from '../vistas/layout.ts';
-import { cambiarClave, comprobarLogin, enlaceValido, LONGITUD_MINIMA, modoDemo, solicitarClave, usarEnlace } from '../servicios/acceso.ts';
+import { cambiarClave, comprobarLogin, enlaceValido, ipDePeticion, LONGITUD_MINIMA, modoDemo, solicitarClave, usarEnlace } from '../servicios/acceso.ts';
 
 type Fila = { id: number; nombre: string; rol: 'manager' | 'lead' | 'normal'; admin: number; cross: number; oficina: string | null };
 
-const destinoSeguro = (v: string | null | undefined) => (v && v.startsWith('/') && !v.startsWith('//') ? v : '/');
+const destinoSeguro = (v: string | null | undefined) => destinoInterno(v);
 // Con HTTPS (la versión publicada, detrás de su proxy) la cookie solo viaja cifrada.
 const seguro = (ctx: Ctx) => (ctx.req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
 const cookieSesion = (ctx: Ctx, token: string) => `sesion=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${seguro(ctx)}`;
@@ -109,7 +109,7 @@ post(
     let personaId: number;
     if (ctx.form.has('usuario')) {
       const usuario = (ctx.form.get('usuario') ?? '').trim().toLowerCase();
-      const r = comprobarLogin(usuario, ctx.form.get('clave') ?? '');
+      const r = comprobarLogin(usuario, ctx.form.get('clave') ?? '', ipDePeticion(ctx.req));
       if (!r.ok) return redirigir(conAviso(`/login?usuario=${encodeURIComponent(usuario)}&volver=${encodeURIComponent(volver)}`, 'error', r.motivo));
       personaId = r.personaId;
     } else {

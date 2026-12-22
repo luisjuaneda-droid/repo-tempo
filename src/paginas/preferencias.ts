@@ -1,11 +1,11 @@
 // Preferencias personales: columnas visibles de las tablas, menú lateral plegado y orientación de la
 // tabla de estimación por fase y perfil.
 
-import { post, redirigir, conAviso, peticionInvalida } from '../http.ts';
+import { destinoInterno, post, redirigir, conAviso, peticionInvalida } from '../http.ts';
 import { guardarPreferencia, ordenManual, preferencia, tablaRegistrada } from '../servicios/preferencias.ts';
 import { PREF_ORIENTACION } from '../vistas/estimacion.ts';
 
-const rutaSegura = (v: string | null | undefined, porDefecto: string) => (v && v.startsWith('/') && !v.startsWith('//') ? v : porDefecto);
+const rutaSegura = (v: string | null | undefined, porDefecto: string) => destinoInterno(v, porDefecto);
 
 post('/preferencias/columnas', (ctx) => {
   const u = ctx.user!;
