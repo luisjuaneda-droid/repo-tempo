@@ -66,7 +66,7 @@ test('no hay código económico ni de la parte privada', () => {
 
 test('ni la marca ni el nombre de otra empresa: diseño neutro', () => {
   assert.ok(!codigo.some((f) => f.startsWith('public/marca')), 'sin logotipos de terceros');
-  for (const f of codigo) {
+  for (const f of codigo.filter((x) => !/\.(jpg|jpeg|png|ico)$/i.test(x))) {
     const t = readFileSync(join(raiz, f), 'utf8');
     assert.doesNotMatch(t, /\bEY\b|EYTempo|EYProject|Project Pulse|#ffe600|eyverhour/i, f);
   }
@@ -77,6 +77,16 @@ test('el modo demo solo existe con TEMPO_DEMO=1 y la base real empieza vacía', 
   const login = await (await fetch(base + '/login')).text();
   assert.doesNotMatch(login, /modo demo/i);
   assert.equal((await fetch(base + '/login/demo')).status, 404);
+});
+
+test('la dirección de Tempo muestra la entrada y responde también a HEAD', async () => {
+  const raiz = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(raiz.status, 200);
+  assert.match(await raiz.text(), /Entrar/);
+  const head = await fetch(base + '/', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await fetch(base + '/login', { method: 'HEAD' })).status, 200);
 });
 
 test('cabeceras de seguridad en todas las respuestas', async () => {

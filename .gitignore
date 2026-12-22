@@ -7,4 +7,5 @@ __pycache__/
 .vscode/
 data/
 .vercel/
+dist/
 !.env.ejemplo

@@ -2,7 +2,7 @@
 //   .vercel/output/static/static/…           los ficheros de public/, servidos por la CDN en /static/
 //   .vercel/output/functions/index.func/     la aplicación: src/ ya en JavaScript (sin tipos), public/
 //   .vercel/output/config.json               todo lo que no es un fichero estático va a la función
-// Lo ejecuta Vercel al desplegar (vercel.json: npm run build). Sin dependencias.
+// Lo ejecuta Vercel al desplegar (vercel.json: npm run build:vercel). Sin dependencias.
 
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';

@@ -72,6 +72,34 @@ export function redirigir(location: string, headers: Record<string, string | str
   return { status: 303, headers: { location, ...headers }, body: '' };
 }
 
+// Destino de vuelta dentro de Tempo. Rechaza cualquier valor que el navegador pueda leer como otra
+// web: //fuera, /\fuera (la barra invertida cuenta como barra) o una URL absoluta.
+export function destinoInterno(v: string | null | undefined, porDefecto = '/'): string {
+  if (!v) return porDefecto;
+  const limpio = v.trim();
+  if (!limpio.startsWith('/') || limpio.startsWith('//') || limpio.includes('\\') || /[\u0000-\u001f\u007f]/.test(limpio)) return porDefecto;
+  try {
+    const base = 'https://tempo.invalid';
+    const u = new URL(limpio, base);
+    if (u.origin !== base) return porDefecto;
+    return u.pathname + u.search + u.hash;
+  } catch {
+    return porDefecto;
+  }
+}
+
+// Lo que se enseña si falla la base: el detalle (SQL, respuesta remota) queda en el registro.
+export function mensajeBaseDatos(e: unknown): string {
+  if (!(e instanceof ErrorBaseDatos)) return 'Error interno';
+  const m = e.message;
+  if (m.startsWith('No se ha podido guardar: hay demasiados cambios')) return m;
+  if (m.startsWith('No se ha podido cargar la base de datos: cambia continuamente.')) return m;
+  if (m === 'No se ha podido preparar la base de datos.') return m;
+  if (m.startsWith('No se puede leer la base de datos')) return 'No se puede leer la base de datos';
+  if (m.startsWith('No se ha podido guardar')) return 'No se ha podido guardar';
+  return 'Error interno';
+}
+
 // Añade un aviso (?ok= o ?error=) a una URL de vuelta.
 export function conAviso(location: string, tipo: 'ok' | 'error' | 'aviso', texto: string): string {
   const u = new URL(location, 'http://x');
@@ -139,6 +167,8 @@ const TIPOS: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
 };
 
@@ -166,6 +196,8 @@ export function crearManejador(opts: OpcionesApp) {
       }
     }
     const url = new URL(req.url ?? '/', 'http://localhost');
+    // HEAD usa las mismas rutas que GET: el hosting comprueba así si hay página en /.
+    const metodo = req.method === 'HEAD' ? 'GET' : req.method;
     const ctx: Ctx = {
       req,
       url,
@@ -177,8 +209,9 @@ export function crearManejador(opts: OpcionesApp) {
       user: null,
     };
     let resp: Respuesta;
-    if (req.method === 'GET' && url.pathname.startsWith('/static/')) {
-      resp = await estatico(opts.dirPublico, url.pathname).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
+    if (metodo === 'GET' && (url.pathname === '/og.jpg' || url.pathname.startsWith('/static/'))) {
+      const rutaEstatica = url.pathname === '/og.jpg' ? '/static/og.jpg' : url.pathname;
+      resp = await estatico(opts.dirPublico, rutaEstatica).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
     } else {
       // El cuerpo se lee antes de la unidad: así la unidad se puede repetir si hay un conflicto.
       if (req.method === 'POST') {
@@ -199,17 +232,27 @@ export function crearManejador(opts: OpcionesApp) {
       } catch (e) {
         // Sin base de datos no se puede pintar la página de error normal.
         console.error(e);
-        const texto = e instanceof ErrorBaseDatos ? e.message : 'Error interno';
+        const texto = mensajeBaseDatos(e);
         resp = { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' }, body: `${texto}\n\nVuelve a intentarlo en unos segundos.` };
       }
     }
     res.writeHead(resp.status, { ...SEGURIDAD, ...resp.headers });
-    res.end(resp.body);
+    res.end(req.method === 'HEAD' ? undefined : resp.body);
   };
 }
 
 async function estatico(dirPublico: string, pathname: string): Promise<Respuesta> {
-  const ruta = normalize(join(dirPublico, pathname.slice('/static/'.length)));
+  const nombre = pathname.slice('/static/'.length);
+  if (!nombre || nombre.includes('..') || nombre.includes('/') || nombre.includes('\\')) throw noEncontrado();
+  const embebido = (globalThis as { __TEMPO_PUBLICO?: Record<string, { tipo: string; base64: string }> }).__TEMPO_PUBLICO?.[nombre];
+  if (embebido) {
+    return {
+      status: 200,
+      headers: { 'content-type': embebido.tipo, 'cache-control': 'no-cache' },
+      body: Buffer.from(embebido.base64, 'base64'),
+    };
+  }
+  const ruta = normalize(join(dirPublico, nombre));
   if (!ruta.startsWith(dirPublico)) throw noEncontrado();
   const contenido = await readFile(ruta);
   return {
@@ -224,7 +267,8 @@ async function atender(ctx: Ctx, opts: OpcionesApp): Promise<Respuesta> {
   const { req, url } = ctx;
   try {
     ctx.user = opts.usuarioDeSesion(ctx.cookies.sesion);
-    const ruta = rutas.find((r) => r.metodo === req.method && r.patron.test(url.pathname));
+    const metodo = req.method === 'HEAD' ? 'GET' : req.method;
+    const ruta = rutas.find((r) => r.metodo === metodo && r.patron.test(url.pathname));
     if (!ruta) throw noEncontrado('Página no encontrada');
     const m = ruta.patron.exec(url.pathname)!;
     ruta.claves.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));
@@ -234,7 +278,9 @@ async function atender(ctx: Ctx, opts: OpcionesApp): Promise<Respuesta> {
     if (e instanceof ErrorBaseDatos) throw e;
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);
-    return opts.paginaError(ctx, status, e instanceof Error ? e.message : String(e));
+    // Los HttpError llevan un mensaje pensado para la persona; el resto, uno genérico.
+    const mensaje = e instanceof HttpError ? e.message : 'Error interno';
+    return opts.paginaError(ctx, status, mensaje);
   }
 }
 

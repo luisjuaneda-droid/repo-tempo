@@ -23,14 +23,14 @@ activar desde la aplicación, y la versión publicada no arranca si lo tiene.
 ### Con datos reales
 
 ```sh
-npm start                                         # base vacía, sin modo demo
+npm run build && npm start                        # base vacía, sin modo demo
 npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enlace de un solo uso
 ```
 
 | Variable | Para qué |
 |---|---|
 | `TEMPO_DB` | ruta de la base de datos (por defecto `data/tempo.db`, fuera de git) |
-| `TEMPO_DB_URL`, `TEMPO_DB_TOKEN` | base de datos remota (Turso): modo réplica, el de la versión publicada |
+| `TEMPO_DB_URL`, `TEMPO_DB_TOKEN` | base de datos remota (Turso): modo réplica, el de la versión publicada. En Grok Build también valen `TEMPO_TURSO_URL` y `TEMPO_TURSO_TOKEN` |
 | `PORT` | puerto (3000) |
 | `TEMPO_HOST` | `0.0.0.0` para abrirla en la red; entonces exige `TEMPO_USUARIO` y `TEMPO_CLAVE` (o `TEMPO_SIN_CLAVE=1`) |
 | `TEMPO_URL` | dirección pública, para que los enlaces de contraseña no dependan de la cabecera `Host` |
@@ -39,7 +39,8 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 ## Acceso
 
 - Cada persona entra con su **usuario** (`nombre.apellido`) y su contraseña (mínimo 10 caracteres,
-  sin el usuario ni el nombre; cifrada con scrypt; bloqueo de 15 minutos tras 5 fallos).
+  sin el usuario ni el nombre; cifrada con scrypt; bloqueo de 15 minutos tras 5 fallos del usuario
+  o tras 20 fallos desde la misma conexión).
 - **Nadie se da de alta solo**: un Admin crea a la persona y le genera un enlace de un solo uso que
   caduca en 72 horas, y se lo pasa por Teams. Igual para resetear una contraseña. La aplicación no
   envía correos.
@@ -68,14 +69,17 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 
 ## Publicar
 
-En Vercel, con la base de datos en Turso: paso a paso en [docs/publicar.md](docs/publicar.md).
+En Grok Build, con la base de datos en Turso: paso a paso en [docs/publicar.md](docs/publicar.md).
+La app publicada es pública: cualquiera con el enlace ve la pantalla de entrada, y dentro se entra
+con el usuario y la contraseña de Tempo. No hace falta cuenta de Grok.
 
 | Comando | Para qué |
 |---|---|
 | `npm run comprobar-db` | comprueba la base publicada (lee `.env`; ver `.env.ejemplo`) |
 | `npm run crear-admin -- "Nombre Apellido"` | primer Admin, o un enlace nuevo si nadie puede entrar |
 | `npm run subir-db -- fichero.db --confirmar` | sube una base local (datos reales o una copia de seguridad) |
-| `npm run build` | construye la versión para Vercel en `.vercel/output` (lo hace Vercel) |
+| `npm run build` | deja el servidor en JavaScript (`dist/` y `server.js`) para el hosting |
+| `npm run build:vercel` | construye la versión para Vercel en `.vercel/output` |
 
 **Modo réplica** (`src/db.ts`): con `TEMPO_DB_URL`, la base de verdad es la remota y cada instancia
 trabaja con una copia en memoria. Cada petición comprueba antes que la copia está al día (una consulta

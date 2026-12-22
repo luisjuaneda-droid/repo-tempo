@@ -3,15 +3,15 @@
 // un enlace de un solo uso para crearla de nuevo (no se envían correos desde la aplicación).
 
 import { all, get } from '../db.ts';
-import { get as ruta, post, htmlResp, redirigir, conAviso, noEncontrado, type Ctx } from '../http.ts';
+import { get as ruta, post, htmlResp, redirigir, conAviso, destinoInterno, noEncontrado, type Ctx } from '../http.ts';
 import { crearSesion, cerrarSesion, NOMBRE_ROL } from '../auth.ts';
 import { html, opciones, raw, type Raw } from '../html.ts';
 import { pagina } from '../vistas/layout.ts';
-import { cambiarClave, comprobarLogin, enlaceValido, LONGITUD_MINIMA, modoDemo, solicitarClave, usarEnlace } from '../servicios/acceso.ts';
+import { cambiarClave, comprobarLogin, enlaceValido, ipDePeticion, LONGITUD_MINIMA, modoDemo, solicitarClave, usarEnlace } from '../servicios/acceso.ts';
 
 type Fila = { id: number; nombre: string; rol: 'manager' | 'lead' | 'normal'; admin: number; cross: number; oficina: string | null };
 
-const destinoSeguro = (v: string | null | undefined) => (v && v.startsWith('/') && !v.startsWith('//') ? v : '/');
+const destinoSeguro = (v: string | null | undefined) => destinoInterno(v);
 // Con HTTPS (la versión publicada, detrás de su proxy) la cookie solo viaja cifrada.
 const seguro = (ctx: Ctx) => (ctx.req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
 const cookieSesion = (ctx: Ctx, token: string) => `sesion=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${seguro(ctx)}`;
@@ -24,16 +24,14 @@ function tarjetaAcceso(ctx: Ctx, titulo: string, cuerpo: Raw): Raw {
 const campoClave = (nombre: string, etiqueta: string, autocompletar: string) =>
   html`<div><label for="${nombre}">${etiqueta}</label><input type="password" id="${nombre}" name="${nombre}" required autocomplete="${autocompletar}" ${nombre === 'clave' ? '' : raw(`minlength="${LONGITUD_MINIMA}"`)}></div>`;
 
-ruta(
-  '/login',
-  (ctx) => {
-    const volver = destinoSeguro(ctx.query.get('volver'));
-    const usuario = ctx.query.get('usuario') ?? '';
-    return htmlResp(
-      tarjetaAcceso(
-        ctx,
-        'Entrar',
-        html`<h1>Entrar</h1>
+function paginaLogin(ctx: Ctx) {
+  const volver = destinoSeguro(ctx.query.get('volver'));
+  const usuario = ctx.query.get('usuario') ?? '';
+  return htmlResp(
+    tarjetaAcceso(
+      ctx,
+      'Entrar',
+      html`<h1>Entrar</h1>
           <p class="sub">Registro de horas</p>
           <form method="post" action="/login" class="campos-apilados">
             <input type="hidden" name="volver" value="${volver}">
@@ -43,11 +41,11 @@ ruta(
           </form>
           <p class="peq"><a href="/clave/olvidada${usuario ? `?usuario=${encodeURIComponent(usuario)}` : ''}">¿Has olvidado tu contraseña?</a></p>
           ${modoDemo() ? html`<p class="acceso-demo peq"><a href="/login/demo?volver=${encodeURIComponent(volver)}">Entrar en modo demo</a> <span class="muted">· eligiendo la persona, sin contraseña</span></p>` : ''}`,
-      ),
-    );
-  },
-  true,
-);
+    ),
+  );
+}
+
+ruta('/login', (ctx) => paginaLogin(ctx), true);
 
 // Modo demo: se elige con qué persona entrar para ver la aplicación con su tipo de usuario.
 ruta(
@@ -111,7 +109,7 @@ post(
     let personaId: number;
     if (ctx.form.has('usuario')) {
       const usuario = (ctx.form.get('usuario') ?? '').trim().toLowerCase();
-      const r = comprobarLogin(usuario, ctx.form.get('clave') ?? '');
+      const r = comprobarLogin(usuario, ctx.form.get('clave') ?? '', ipDePeticion(ctx.req));
       if (!r.ok) return redirigir(conAviso(`/login?usuario=${encodeURIComponent(usuario)}&volver=${encodeURIComponent(volver)}`, 'error', r.motivo));
       personaId = r.personaId;
     } else {
@@ -228,7 +226,8 @@ post('/mi-clave', (ctx) => {
   return redirigir(conAviso('/mi-clave', error ? 'error' : 'ok', error ?? 'Contraseña guardada'));
 });
 
-ruta('/', () => redirigir('/mis-horas'));
+// La dirección de Tempo tiene que responder con una página: sin sesión, la de entrar.
+ruta('/', (ctx) => (ctx.user ? redirigir('/mis-horas') : paginaLogin(ctx)), true);
 
 // Preferencia de tema visual (claro, oscuro o el del sistema), guardada en una cookie.
 ruta(

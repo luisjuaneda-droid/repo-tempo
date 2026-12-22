@@ -1,15 +1,15 @@
-# Publicar Tempo (Vercel + Turso)
+# Publicar Tempo (Grok Build + Turso)
 
-Tempo se publica en **Vercel** (la web) con la base de datos en **Turso** (SQLite en la nube, en la
-UE). Vercel no tiene disco: cada instancia trabaja con una copia en memoria de la base de Turso y
+Tempo se publica en **Grok Build** (la web) con la base de datos en **Turso** (SQLite en la nube, en la
+UE). El hosting no guarda el disco: cada instancia trabaja con una copia en memoria de la base de Turso y
 le manda los cambios en una transacción al final de cada petición (detalles en `src/db.ts`).
 
-Hace falta una vez: una cuenta de GitHub (ya la tienes), una de Turso y una de Vercel. Las dos
-últimas se pueden abrir con la cuenta de GitHub y tienen plan gratuito.
+La app se publica **pública**: quien tenga el enlace abre Tempo y entra con su usuario y contraseña.
+No pide cuenta de Grok.
 
-> **Ojo con los planes**: el plan gratuito de Vercel (Hobby) es para uso personal y no comercial.
-> Si Tempo lo usa un equipo de una empresa, lo que corresponde es el plan Pro. Comprueba también
-> que tu empresa permite tener nombres y horas de personas en un servicio externo.
+Hace falta una vez: una cuenta de GitHub (ya la tienes) y una de Turso (se puede abrir con GitHub;
+tiene plan gratuito). Comprueba que tu empresa permite tener nombres y horas de personas en un
+servicio externo.
 
 ## 1. Base de datos en Turso
 
@@ -54,22 +54,14 @@ lo que sale de ahí ya no tiene nada económico:
 
    `subir-db` no sube nada si el fichero tiene tablas o columnas que no son de Tempo.
 
-## 3. La web en Vercel
+## 3. La web en Grok Build
 
-1. Sube `repo-tempo` a un repositorio privado de GitHub (si no lo está ya).
-2. Entra en <https://vercel.com> (con GitHub) → **Add New… › Project** → importa `repo-tempo`.
-   - **Project Name**: uno neutro, sin el nombre de la empresa (sale en la dirección pública,
-     `https://<nombre>.vercel.app`).
-   - **Framework Preset**: *Other*. El resto lo lee de `vercel.json`.
-   - **Environment Variables**: `TEMPO_DB_URL` y `TEMPO_DB_TOKEN` (los mismos del `.env`).
-3. **Deploy**. Al acabar, copia la dirección (`https://<nombre>.vercel.app`) y añádela como
-   variable `TEMPO_URL` (Settings › Environment Variables) y en tu `.env`. Luego
-   **Deployments › … › Redeploy** para que la use.
-4. La función corre en Dublín (`dub1`), junto a la base. Si tu base está en otra región, añade la
-   variable `TEMPO_REGION` con la región de Vercel más cercana (p. ej. `fra1` para Fráncfort,
-   `cdg1` para París) y vuelve a desplegar.
+1. En Grok Build, publica `repo-tempo` como app. Elige visibilidad **pública**.
+2. En los secretos de la app, pon `TEMPO_DB_URL` y `TEMPO_DB_TOKEN` (los mismos del `.env`). Si esos nombres ya tienen un valor que no puedes cambiar, usa `TEMPO_TURSO_URL` y `TEMPO_TURSO_TOKEN`.
+3. Cuando esté en línea, pon también `TEMPO_URL` con la dirección pública, para que los enlaces
+   de contraseña no dependan de otra cabecera.
 
-Cada `git push` a la rama principal vuelve a desplegar solo.
+Sin `TEMPO_DB_URL` ni `TEMPO_TURSO_URL` la versión publicada no arranca: en Grok Build no hay disco para la base.
 
 ## 4. El primer Admin
 

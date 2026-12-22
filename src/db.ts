@@ -1,7 +1,7 @@
 // Base de datos. Dos modos con el mismo código de consultas (síncrono, node:sqlite):
 //
 // - Local (por defecto): un fichero SQLite (TEMPO_DB, o data/tempo.db).
-// - Réplica (con TEMPO_DB_URL, p. ej. en Vercel, que no tiene disco): la base de verdad es remota
+// - Réplica (con TEMPO_DB_URL o TEMPO_TURSO_URL, p. ej. en Grok Build, que no tiene disco): la base de verdad es remota
 //   (libSQL/Turso) y cada instancia trabaja sobre una copia en memoria. Cada petición es una
 //   «unidad»: antes se comprueba que la copia está al día (una consulta pequeña a la versión) y, si
 //   ha escrito algo, sus cambios se mandan al final en una sola transacción remota que solo se
@@ -13,17 +13,26 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClienteLibsql, ErrorLibsql, filas, type Paso, type Sentencia, type Valor } from './libsql.ts';
+import { tokenBaseRemota, urlBaseRemota } from './turso-env.ts';
+
+export { tokenBaseRemota, urlBaseRemota };
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const RUTA_DB = process.env.TEMPO_DB ?? join(raiz, 'data', 'tempo.db');
-const URL_REMOTA = process.env.TEMPO_DB_URL;
+const URL_REMOTA = urlBaseRemota();
 export const modoReplica = () => Boolean(URL_REMOTA);
-
-if (!URL_REMOTA && process.env.VERCEL) throw new Error('Falta TEMPO_DB_URL (y TEMPO_DB_TOKEN): en Vercel no hay disco para la base de datos.');
+// En el hosting no hay disco. Sin Turso se arranca igual, con una base en memoria, para que la
+// dirección de Tempo responda con la pantalla de entrada. Los datos de verdad solo viven en Turso.
+const publicado = Boolean(process.env.CURSOR_APP_ID) || Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
+if (publicado && !URL_REMOTA) console.error('Falta TEMPO_TURSO_URL (y TEMPO_TURSO_TOKEN) o TEMPO_DB_URL (y TEMPO_DB_TOKEN): la base publicada está en Turso.');
 
 export type Param = SQLInputValue;
 
-const esquemaSql = () => readFileSync(join(raiz, 'src', 'schema.sql'), 'utf8');
+const esquemaSql = () => {
+  const embebido = (globalThis as { __TEMPO_ESQUEMA?: string }).__TEMPO_ESQUEMA;
+  if (embebido) return embebido;
+  return readFileSync(join(raiz, 'src', 'schema.sql'), 'utf8');
+};
 
 export function abrir(ruta = RUTA_DB): DatabaseSync {
   if (ruta !== ':memory:') mkdirSync(dirname(ruta), { recursive: true });
@@ -75,7 +84,7 @@ function migrar(d: DatabaseSync, esquema: string): void {
 }
 
 // En modo réplica empieza con el esquema vacío (para que existan las tablas) hasta la primera carga.
-export let db: DatabaseSync = URL_REMOTA ? abrir(':memory:') : abrir();
+export let db: DatabaseSync = URL_REMOTA || publicado ? abrir(':memory:') : abrir();
 
 // Solo para tests: sustituye la conexión por otra (p. ej. en memoria).
 export function usarDb(otra: DatabaseSync): void {
@@ -166,7 +175,7 @@ export function enUnidad<T>(fn: () => T | Promise<T>): Promise<T> {
 let cola: Promise<unknown> = Promise.resolve();
 let captura: Sentencia[] | null = null;
 let versionLocal = -1; // -1: hay que (re)cargar la copia
-const remoto = URL_REMOTA ? new ClienteLibsql(URL_REMOTA, process.env.TEMPO_DB_TOKEN) : null;
+const remoto = URL_REMOTA ? new ClienteLibsql(URL_REMOTA, tokenBaseRemota()) : null;
 
 const comoErrorBaseDatos = (e: unknown, que: string) => (e instanceof ErrorLibsql ? new ErrorBaseDatos(`${que}: ${e.message}`) : e);
 

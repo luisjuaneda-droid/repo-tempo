@@ -10,11 +10,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { ClienteLibsql, filas, type Paso } from './libsql.ts';
+import { tokenBaseRemota, urlBaseRemota } from './turso-env.ts';
 
 const args = process.argv.slice(2);
 const fichero = args.find((a) => !a.startsWith('--'));
 const confirmar = args.includes('--confirmar');
-const url = process.env.TEMPO_DB_URL;
+const url = urlBaseRemota();
 if (!fichero || !existsSync(fichero)) {
   console.error('Uso: npm run subir-db -- <fichero.db> [--confirmar]');
   process.exit(1);
@@ -47,7 +48,7 @@ if (!tablas.includes('personas')) {
   process.exit(1);
 }
 
-const remoto = new ClienteLibsql(url, process.env.TEMPO_DB_TOKEN);
+const remoto = new ClienteLibsql(url, tokenBaseRemota());
 const [rt] = await remoto.ejecutar([{ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_replica'" }]);
 const remotas = filas(rt).map((f) => String(f.name));
 const cuenta = (d: DatabaseSync, t: string) => (d.prepare(`SELECT count(*) AS n FROM "${t}"`).get() as { n: number }).n;
