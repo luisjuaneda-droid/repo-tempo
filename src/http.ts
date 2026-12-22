@@ -168,6 +168,8 @@ export function crearManejador(opts: OpcionesApp) {
       }
     }
     const url = new URL(req.url ?? '/', 'http://localhost');
+    // HEAD usa las mismas rutas que GET: el hosting comprueba así si hay página en /.
+    const metodo = req.method === 'HEAD' ? 'GET' : req.method;
     const ctx: Ctx = {
       req,
       url,
@@ -179,7 +181,7 @@ export function crearManejador(opts: OpcionesApp) {
       user: null,
     };
     let resp: Respuesta;
-    if (req.method === 'GET' && (url.pathname === '/og.jpg' || url.pathname.startsWith('/static/'))) {
+    if (metodo === 'GET' && (url.pathname === '/og.jpg' || url.pathname.startsWith('/static/'))) {
       const rutaEstatica = url.pathname === '/og.jpg' ? '/static/og.jpg' : url.pathname;
       resp = await estatico(opts.dirPublico, rutaEstatica).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
     } else {
@@ -207,7 +209,7 @@ export function crearManejador(opts: OpcionesApp) {
       }
     }
     res.writeHead(resp.status, { ...SEGURIDAD, ...resp.headers });
-    res.end(resp.body);
+    res.end(req.method === 'HEAD' ? undefined : resp.body);
   };
 }
 
@@ -227,7 +229,8 @@ async function atender(ctx: Ctx, opts: OpcionesApp): Promise<Respuesta> {
   const { req, url } = ctx;
   try {
     ctx.user = opts.usuarioDeSesion(ctx.cookies.sesion);
-    const ruta = rutas.find((r) => r.metodo === req.method && r.patron.test(url.pathname));
+    const metodo = req.method === 'HEAD' ? 'GET' : req.method;
+    const ruta = rutas.find((r) => r.metodo === metodo && r.patron.test(url.pathname));
     if (!ruta) throw noEncontrado('Página no encontrada');
     const m = ruta.patron.exec(url.pathname)!;
     ruta.claves.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));

@@ -23,7 +23,7 @@ const URL_REMOTA = urlBaseRemota();
 export const modoReplica = () => Boolean(URL_REMOTA);
 
 if (!URL_REMOTA && process.env.VERCEL) throw new Error('Falta TEMPO_DB_URL (y TEMPO_DB_TOKEN): en Vercel no hay disco para la base de datos.');
-if (!URL_REMOTA && process.env.CURSOR_APP_ID) throw new Error('Falta TEMPO_TURSO_URL (y TEMPO_TURSO_TOKEN) o TEMPO_DB_URL (y TEMPO_DB_TOKEN): en Grok Build la base de datos tiene que estar en Turso.');
+if (!URL_REMOTA && (process.env.CURSOR_APP_ID || process.env.NODE_ENV === 'production')) throw new Error('Falta TEMPO_TURSO_URL (y TEMPO_TURSO_TOKEN) o TEMPO_DB_URL (y TEMPO_DB_TOKEN): en la versión publicada la base de datos tiene que estar en Turso.');
 
 export type Param = SQLInputValue;
 

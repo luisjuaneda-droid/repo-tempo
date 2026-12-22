@@ -53,7 +53,7 @@ const SECCIONES: Seccion[] = [
     para: 'todos',
     cuerpo: (v) => html`
       <ul>
-        <li><strong>Entrar</strong>: con tu <strong>usuario</strong> (del tipo <code>nombre.apellido</code>, en minúsculas y sin tildes) y tu contraseña. Tras 5 intentos fallidos seguidos, el usuario queda bloqueado 15 minutos.</li>
+        <li><strong>Entrar</strong>: al abrir la dirección de Tempo, si aún no has entrado, ves la pantalla de acceso. Entras con tu <strong>usuario</strong> (del tipo <code>nombre.apellido</code>, en minúsculas y sin tildes) y tu contraseña. Tras 5 intentos fallidos seguidos, el usuario queda bloqueado 15 minutos.</li>
         <li><strong>El alta</strong>: nadie se da de alta solo. Un Admin te da de alta y te pasa por Teams un enlace para crear tu contraseña, de al menos ${LONGITUD_MINIMA} caracteres y que no contenga tu usuario ni tu nombre. El enlace sirve una sola vez y caduca en 72 horas.</li>
         <li><strong>¿Has olvidado tu contraseña?</strong>: pulsa ese enlace en la pantalla de entrada y escribe tu usuario. A los Admins les llega un aviso y te pasan un enlace nuevo. La aplicación no envía correos.</li>
         <li><strong>Cambiarla</strong>: en «Contraseña», arriba a la derecha, con tu contraseña actual. «Salir» cierra tu sesión.</li>
