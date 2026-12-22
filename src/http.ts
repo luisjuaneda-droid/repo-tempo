@@ -139,6 +139,8 @@ const TIPOS: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
 };
 
@@ -177,8 +179,9 @@ export function crearManejador(opts: OpcionesApp) {
       user: null,
     };
     let resp: Respuesta;
-    if (req.method === 'GET' && url.pathname.startsWith('/static/')) {
-      resp = await estatico(opts.dirPublico, url.pathname).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
+    if (req.method === 'GET' && (url.pathname === '/og.jpg' || url.pathname.startsWith('/static/'))) {
+      const rutaEstatica = url.pathname === '/og.jpg' ? '/static/og.jpg' : url.pathname;
+      resp = await estatico(opts.dirPublico, rutaEstatica).catch(() => ({ status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'No encontrado' }));
     } else {
       // El cuerpo se lee antes de la unidad: así la unidad se puede repetir si hay un conflicto.
       if (req.method === 'POST') {

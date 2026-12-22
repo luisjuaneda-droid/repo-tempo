@@ -13,7 +13,8 @@
     "crear-admin": "node --env-file-if-exists=.env src/crear-admin.ts",
     "comprobar-db": "node --env-file-if-exists=.env src/comprobar-db.ts",
     "subir-db": "node --env-file-if-exists=.env src/subir-db.ts",
-    "build": "node scripts/vercel-build.ts",
+    "build": "node -e \"console.log('Tempo se ejecuta sin compilar')\"",
+    "build:vercel": "node scripts/vercel-build.ts",
     "test": "node --env-file=demo.env --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

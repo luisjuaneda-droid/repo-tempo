@@ -127,6 +127,12 @@ export function pagina(ctx: Ctx, titulo: string, cuerpo: Raw, o: Opciones = {}):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${titulo} · ${NOMBRE_APP}</title>
+<meta property="og:title" content="${NOMBRE_APP}">
+<meta property="og:image" content="/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/estilos.css">
 <script src="/static/app.js" defer></script>
