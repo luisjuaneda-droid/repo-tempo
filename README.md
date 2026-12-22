@@ -23,7 +23,7 @@ activar desde la aplicación, y la versión publicada no arranca si lo tiene.
 ### Con datos reales
 
 ```sh
-npm start                                         # base vacía, sin modo demo
+npm run build && npm start                        # base vacía, sin modo demo
 npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enlace de un solo uso
 ```
 

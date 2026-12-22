@@ -21,9 +21,10 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const RUTA_DB = process.env.TEMPO_DB ?? join(raiz, 'data', 'tempo.db');
 const URL_REMOTA = urlBaseRemota();
 export const modoReplica = () => Boolean(URL_REMOTA);
-
-if (!URL_REMOTA && process.env.VERCEL) throw new Error('Falta TEMPO_DB_URL (y TEMPO_DB_TOKEN): en Vercel no hay disco para la base de datos.');
-if (!URL_REMOTA && (process.env.CURSOR_APP_ID || process.env.NODE_ENV === 'production')) throw new Error('Falta TEMPO_TURSO_URL (y TEMPO_TURSO_TOKEN) o TEMPO_DB_URL (y TEMPO_DB_TOKEN): en la versión publicada la base de datos tiene que estar en Turso.');
+// En el hosting no hay disco. Sin Turso se arranca igual, con una base en memoria, para que la
+// dirección de Tempo responda con la pantalla de entrada. Los datos de verdad solo viven en Turso.
+const publicado = Boolean(process.env.CURSOR_APP_ID) || Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
+if (publicado && !URL_REMOTA) console.error('Falta TEMPO_TURSO_URL (y TEMPO_TURSO_TOKEN) o TEMPO_DB_URL (y TEMPO_DB_TOKEN): la base publicada está en Turso.');
 
 export type Param = SQLInputValue;
 
@@ -79,7 +80,7 @@ function migrar(d: DatabaseSync, esquema: string): void {
 }
 
 // En modo réplica empieza con el esquema vacío (para que existan las tablas) hasta la primera carga.
-export let db: DatabaseSync = URL_REMOTA ? abrir(':memory:') : abrir();
+export let db: DatabaseSync = URL_REMOTA || publicado ? abrir(':memory:') : abrir();
 
 // Solo para tests: sustituye la conexión por otra (p. ej. en memoria).
 export function usarDb(otra: DatabaseSync): void {
