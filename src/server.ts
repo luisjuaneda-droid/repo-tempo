@@ -47,9 +47,11 @@ export async function iniciar(puerto: number) {
   return servidor;
 }
 
-// Arranca si se lanza este fichero, o server.js de la raíz (el hosting importa el compilado).
+// En local, arranca si se lanza este fichero o server.js. En Vercel y en Grok Build el hosting
+// invoca el manejador exportado: no hay que abrir otro puerto.
 const lanzado = process.argv[1] ?? '';
-const arrancar = lanzado === fileURLToPath(import.meta.url) || lanzado.endsWith('/server.js') || lanzado.endsWith('/server.ts');
+const enHosting = Boolean(process.env.CURSOR_APP_ID) || Boolean(process.env.VERCEL);
+const arrancar = !enHosting && (lanzado === fileURLToPath(import.meta.url) || lanzado.endsWith('/server.js') || lanzado.endsWith('/server.ts'));
 if (arrancar) {
   const puerto = Number(process.env.PORT ?? 3000);
   (await iniciar(puerto))
