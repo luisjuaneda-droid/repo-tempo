@@ -59,7 +59,37 @@ function leerImportaciones(codigo: string, archivo: string): { codigo: string; i
     imports.push({ texto: todo, pedido, nombres, efecto: false });
     return '';
   });
-  return { codigo: sinImports, imports, externos };
+  // El hosting analiza server.js y exige que cada import() relativo exista en disco.
+  // Dentro del paquete esas cargas pasan por __cargar, igual que los import estáticos.
+  const sinDinamicos = sinImports.replace(/\bimport\s*\(\s*(['"])(\.[^'"]+)\1\s*\)/g, (_todo, _q, pedido: string) => {
+    if (!pedido.startsWith('.')) throw new Error(`Importación no admitida en ${archivo}: ${pedido}`);
+    imports.push({ texto: pedido, pedido, nombres: [], efecto: true });
+    return `__cargar(${JSON.stringify(pedido)})`;
+  });
+  return { codigo: sinDinamicos, imports, externos };
+}
+
+function pedidosDe(codigo: string): string[] {
+  const pedidos: string[] = [];
+  for (const m of codigo.matchAll(/^import\s+(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"];?|^import\s+['"]([^'"]+)['"];?/gm)) {
+    const pedido = m[1] ?? m[2] ?? '';
+    if (pedido.startsWith('.')) pedidos.push(pedido);
+  }
+  for (const m of codigo.matchAll(/\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g)) pedidos.push(m[1]);
+  return pedidos;
+}
+
+function alcanzables(entrada: string): string[] {
+  const vistos = new Set<string>();
+  const pila = [entrada];
+  while (pila.length) {
+    const ruta = pila.pop()!;
+    if (vistos.has(ruta)) continue;
+    vistos.add(ruta);
+    const codigo = readFileSync(ruta, 'utf8');
+    for (const pedido of pedidosDe(codigo)) pila.push(join(dirname(ruta), pedido));
+  }
+  return [...vistos].sort();
 }
 
 function transformarExports(codigo: string): { codigo: string; nombres: string[]; porDefecto: boolean } {
@@ -89,12 +119,13 @@ function transformarExports(codigo: string): { codigo: string; nombres: string[]
 const externos = new Set<string>();
 const fabricas: string[] = [];
 
-for (const ruta of ficheros(distSrc).filter((f) => f.endsWith('.js')).sort()) {
+for (const ruta of alcanzables(join(distSrc, 'server.js'))) {
   const id = idDe(ruta);
   const leido = leerImportaciones(readFileSync(ruta, 'utf8'), id);
   for (const linea of leido.externos) externos.add(linea.replace(/\s+/g, ' '));
   const exp = transformarExports(leido.codigo);
   const cargas = leido.imports
+    .filter((imp) => imp.texto !== imp.pedido)
     .map((imp) => {
       const destino = resolver(ruta, imp.pedido);
       if (imp.efecto) return `  await __cargar(${JSON.stringify(destino)});`;
@@ -102,13 +133,14 @@ for (const ruta of ficheros(distSrc).filter((f) => f.endsWith('.js')).sort()) {
       return binds;
     })
     .join('\n');
+  const codigoFabrica = exp.codigo.replace(/__cargar\((['"])(\.[^'"]+)\1\)/g, (_todo, _q, pedido: string) => `__cargar(${JSON.stringify(resolver(ruta, pedido))})`);
   const asigna = [
     ...exp.nombres.map((n) => `  Object.defineProperty(__exports, ${JSON.stringify(n)}, { enumerable: true, get: () => ${n} });`),
     exp.porDefecto ? '  Object.defineProperty(__exports, "default", { enumerable: true, get: () => __default });' : '',
   ]
     .filter(Boolean)
     .join('\n');
-  fabricas.push(`fabricas[${JSON.stringify(id)}] = async function (__cargar, __exports) {\n${cargas}\n${exp.codigo}\n${asigna}\n};`);
+  fabricas.push(`fabricas[${JSON.stringify(id)}] = async function (__cargar, __exports) {\n${cargas}\n${codigoFabrica}\n${asigna}\n};`);
 }
 
 const esquema = readFileSync(join(raiz, 'src', 'schema.sql'), 'utf8');
