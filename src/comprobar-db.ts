@@ -3,13 +3,14 @@
 //   npm run comprobar-db        (lee TEMPO_DB_URL y TEMPO_DB_TOKEN de .env)
 
 import { ClienteLibsql, filas } from './libsql.ts';
+import { tokenBaseRemota, urlBaseRemota } from './turso-env.ts';
 
-const url = process.env.TEMPO_DB_URL;
+const url = urlBaseRemota();
 if (!url) {
   console.error('Falta TEMPO_DB_URL (y TEMPO_DB_TOKEN) en .env: copia .env.ejemplo como .env y rellénalo.');
   process.exit(1);
 }
-const c = new ClienteLibsql(url, process.env.TEMPO_DB_TOKEN);
+const c = new ClienteLibsql(url, tokenBaseRemota());
 let mal = 0;
 async function paso(nombre: string, fn: () => Promise<string>) {
   try {

@@ -30,7 +30,7 @@ npm run crear-admin -- "Nombre Apellido"          # primer Admin: imprime su enl
 | Variable | Para qué |
 |---|---|
 | `TEMPO_DB` | ruta de la base de datos (por defecto `data/tempo.db`, fuera de git) |
-| `TEMPO_DB_URL`, `TEMPO_DB_TOKEN` | base de datos remota (Turso): modo réplica, el de la versión publicada |
+| `TEMPO_DB_URL`, `TEMPO_DB_TOKEN` | base de datos remota (Turso): modo réplica, el de la versión publicada. En Grok Build también valen `TEMPO_TURSO_URL` y `TEMPO_TURSO_TOKEN` |
 | `PORT` | puerto (3000) |
 | `TEMPO_HOST` | `0.0.0.0` para abrirla en la red; entonces exige `TEMPO_USUARIO` y `TEMPO_CLAVE` (o `TEMPO_SIN_CLAVE=1`) |
 | `TEMPO_URL` | dirección pública, para que los enlaces de contraseña no dependan de la cabecera `Host` |

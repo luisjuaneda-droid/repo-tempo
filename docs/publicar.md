@@ -57,11 +57,11 @@ lo que sale de ahí ya no tiene nada económico:
 ## 3. La web en Grok Build
 
 1. En Grok Build, publica `repo-tempo` como app. Elige visibilidad **pública**.
-2. En los secretos de la app, pon `TEMPO_DB_URL` y `TEMPO_DB_TOKEN` (los mismos del `.env`).
+2. En los secretos de la app, pon `TEMPO_DB_URL` y `TEMPO_DB_TOKEN` (los mismos del `.env`). Si esos nombres ya tienen un valor que no puedes cambiar, usa `TEMPO_TURSO_URL` y `TEMPO_TURSO_TOKEN`.
 3. Cuando esté en línea, pon también `TEMPO_URL` con la dirección pública, para que los enlaces
    de contraseña no dependan de otra cabecera.
 
-Sin `TEMPO_DB_URL` la versión publicada no arranca: en Grok Build no hay disco para la base.
+Sin `TEMPO_DB_URL` ni `TEMPO_TURSO_URL` la versión publicada no arranca: en Grok Build no hay disco para la base.
 
 ## 4. El primer Admin
 
