@@ -6,8 +6,9 @@
   "engines": {
     "node": ">=24"
   },
+  "main": "server.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env dist/src/server.js",
+    "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --env-file=demo.env --watch src/server.ts",
     "seed": "node --env-file=demo.env src/seed.ts",
     "crear-admin": "node --env-file-if-exists=.env src/crear-admin.ts",

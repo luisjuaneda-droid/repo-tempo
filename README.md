@@ -78,7 +78,7 @@ con el usuario y la contraseña de Tempo. No hace falta cuenta de Grok.
 | `npm run comprobar-db` | comprueba la base publicada (lee `.env`; ver `.env.ejemplo`) |
 | `npm run crear-admin -- "Nombre Apellido"` | primer Admin, o un enlace nuevo si nadie puede entrar |
 | `npm run subir-db -- fichero.db --confirmar` | sube una base local (datos reales o una copia de seguridad) |
-| `npm run build` | no compila nada: Tempo se ejecuta en TypeScript |
+| `npm run build` | deja el servidor en JavaScript (`dist/`) para el hosting |
 | `npm run build:vercel` | construye la versión antigua para Vercel en `.vercel/output` |
 
 **Modo réplica** (`src/db.ts`): con `TEMPO_DB_URL`, la base de verdad es la remota y cada instancia

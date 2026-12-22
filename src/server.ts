@@ -44,7 +44,10 @@ export async function iniciar(puerto: number) {
   return servidor;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Arranca si se lanza este fichero, o server.js de la raíz (el hosting importa el compilado).
+const lanzado = process.argv[1] ?? '';
+const arrancar = lanzado === fileURLToPath(import.meta.url) || lanzado.endsWith('/server.js') || lanzado.endsWith('/server.ts');
+if (arrancar) {
   const puerto = Number(process.env.PORT ?? 3000);
   (await iniciar(puerto))
     .on('listening', () => console.log(`Tempo en http://localhost:${puerto}`))
