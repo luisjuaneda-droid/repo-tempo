@@ -30,3 +30,4 @@ function copiar(origen: string, hacia: string) {
 copiar(join(raiz, 'src'), join(destino, 'src'));
 cpSync(join(raiz, 'public'), join(destino, 'public'), { recursive: true });
 console.log('Servidor listo en dist/src/server.js');
+await import('./empaquetar-servidor.ts');

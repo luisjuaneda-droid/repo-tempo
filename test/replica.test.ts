@@ -34,7 +34,7 @@ const escribirFuera = (sql: string, ...p: (string | number | null)[]) => {
 };
 
 // Columnas con DEFAULT (datetime('now')): pueden diferir en un segundo entre la copia y la remota.
-const HORA = new Set(['creado', 'ts', 'actualizado']);
+const HORA = new Set(['creado', 'ts', 'actualizado', 'validado_ts']);
 function iguales(): string[] {
   const distintas: string[] = [];
   const tablas = falso.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_replica'").all() as { name: string }[];

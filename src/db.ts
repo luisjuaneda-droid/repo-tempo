@@ -28,7 +28,11 @@ if (publicado && !URL_REMOTA) console.error('Falta TEMPO_TURSO_URL (y TEMPO_TURS
 
 export type Param = SQLInputValue;
 
-const esquemaSql = () => readFileSync(join(raiz, 'src', 'schema.sql'), 'utf8');
+const esquemaSql = () => {
+  const embebido = (globalThis as { __TEMPO_ESQUEMA?: string }).__TEMPO_ESQUEMA;
+  if (embebido) return embebido;
+  return readFileSync(join(raiz, 'src', 'schema.sql'), 'utf8');
+};
 
 export function abrir(ruta = RUTA_DB): DatabaseSync {
   if (ruta !== ':memory:') mkdirSync(dirname(ruta), { recursive: true });

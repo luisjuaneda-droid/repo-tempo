@@ -24,6 +24,9 @@ if (!publicado && !['127.0.0.1', 'localhost', '::1'].includes(host) && !acceso) 
   console.warn('Atención: abierta en la red sin usuario ni contraseña de entrada. Cualquiera de la red puede entrar.');
 }
 
+// El hosting puede invocar este manejador sin tener el resto de ficheros en disco.
+export default crearApp(acceso);
+
 export async function iniciar(puerto: number) {
   // Los datos ficticios solo se cargan en modo demo; la versión real empieza vacía (ver README).
   await enUnidad(() => {

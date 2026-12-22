@@ -242,7 +242,17 @@ export function crearManejador(opts: OpcionesApp) {
 }
 
 async function estatico(dirPublico: string, pathname: string): Promise<Respuesta> {
-  const ruta = normalize(join(dirPublico, pathname.slice('/static/'.length)));
+  const nombre = pathname.slice('/static/'.length);
+  if (!nombre || nombre.includes('..') || nombre.includes('/') || nombre.includes('\\')) throw noEncontrado();
+  const embebido = (globalThis as { __TEMPO_PUBLICO?: Record<string, { tipo: string; base64: string }> }).__TEMPO_PUBLICO?.[nombre];
+  if (embebido) {
+    return {
+      status: 200,
+      headers: { 'content-type': embebido.tipo, 'cache-control': 'no-cache' },
+      body: Buffer.from(embebido.base64, 'base64'),
+    };
+  }
+  const ruta = normalize(join(dirPublico, nombre));
   if (!ruta.startsWith(dirPublico)) throw noEncontrado();
   const contenido = await readFile(ruta);
   return {
